@@ -5,8 +5,10 @@ Run:  python -m puppetpresent.preview          (q / Esc quits, r starts the next
 """
 
 import argparse
+import hashlib
 import json
 import math
+import os
 import sys
 import time
 import urllib.request
@@ -21,10 +23,17 @@ from mediapipe.tasks.python.vision import drawing_styles, drawing_utils
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
-    "hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task"
+    "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
 )
-# Next to this file both from source and inside a PyInstaller bundle (see docs/m1-go-no-go.md).
-MODEL_PATH = Path(__file__).with_name("hand_landmarker.task")
+MODEL_SHA256 = "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"
+# Looked up first: the PyInstaller bundle puts the model next to this file (--add-data ...;.).
+BUNDLED_MODEL = Path(__file__).with_name("hand_landmarker.task")
+# Downloaded here: next to the code is not writable once installed (e.g. Program Files).
+CACHED_MODEL = (
+    Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache")
+    / "PuppetPresent"
+    / "hand_landmarker.task"
+)
 RECORDINGS_DIR = Path("recordings")
 WINDOW = "PuppetPresent - M1 preview"
 SWAP_HAND = {"Left": "Right", "Right": "Left"}
@@ -76,14 +85,34 @@ def pose_metrics(pts: list[tuple[float, float, float]]) -> dict[str, float]:
     }
 
 
+def download_model(dest: Path) -> None:
+    """Stream MODEL_URL to `dest`, verifying its SHA-256; leaves no partial file on failure."""
+    print(f"Downloading hand landmarker model to {dest} ...", flush=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".part")
+    digest = hashlib.sha256()
+    try:
+        with urllib.request.urlopen(MODEL_URL, timeout=30) as response, tmp.open("wb") as out:
+            while chunk := response.read(1 << 16):
+                digest.update(chunk)
+                out.write(chunk)
+        if digest.hexdigest() != MODEL_SHA256:
+            raise RuntimeError(f"model checksum mismatch: got {digest.hexdigest()}")
+        tmp.replace(dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def ensure_model() -> bytes:
-    if not MODEL_PATH.exists():
-        print(f"Downloading hand landmarker model to {MODEL_PATH} ...")
-        tmp = MODEL_PATH.with_suffix(".part")
-        urllib.request.urlretrieve(MODEL_URL, tmp)
-        tmp.replace(MODEL_PATH)
-    # Buffer instead of path: MediaPipe's native loader can fail on non-ASCII Windows paths.
-    return MODEL_PATH.read_bytes()
+    for path in (BUNDLED_MODEL, CACHED_MODEL):
+        if path.exists():
+            data = path.read_bytes()
+            if hashlib.sha256(data).hexdigest() == MODEL_SHA256:
+                # Buffer, not path: MediaPipe's native loader can fail on non-ASCII Windows paths.
+                return data
+            print(f"Ignoring {path}: not the pinned model version", file=sys.stderr)
+    download_model(CACHED_MODEL)
+    return CACHED_MODEL.read_bytes()
 
 
 def make_landmarker(min_detection: float) -> vision.HandLandmarker:
@@ -102,7 +131,10 @@ def self_check() -> int:
     with make_landmarker(0.5) as landmarker:
         blank = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.zeros((480, 640, 3), np.uint8))
         result = landmarker.detect_for_video(blank, 0)
-    assert result.hand_landmarks == [], "found a hand in a blank frame"
+    # Not an assert: Python skips those under -O.
+    if result.hand_landmarks:
+        print("check FAILED: found a hand in a blank frame", file=sys.stderr)
+        return 1
     print("check ok")
     return 0
 

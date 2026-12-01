@@ -14,8 +14,8 @@ This milestone answers it before any gesture code is written.
 python -m puppetpresent.preview
 ```
 
-First run downloads the MediaPipe hand landmarker model (~8 MB, from Google's
-`storage.googleapis.com/mediapipe-models`) next to `preview.py`. Options: `--camera 1` for another
+First run downloads the MediaPipe hand landmarker model (~8 MB, version 1, from Google's
+`storage.googleapis.com/mediapipe-models`, SHA-256 checked) to `%LOCALAPPDATA%\PuppetPresent\`. Options: `--camera 1` for another
 webcam, `--min-detection 0.3` to make detection less strict, `--check` to self-test without a camera.
 
 Keys: **q / Esc** quit, **r** start the next guided take, **p** step back one take (to redo it).
@@ -71,10 +71,15 @@ came back `Left` in every frame and the other hand `Right` (see finding 6). The 
    only 32 px long. The fallback (cropping / zooming around the hand) is not needed for v1.
 2. **Mouth open/closed separates cleanly at 0°.** Closed never exceeds 0.34, open never drops below
    1.28. Hysteresis thresholds around *open > 0.9, close < 0.5* fit every take with margin.
-3. **Finger spread works as the activation "safety", but with a thin margin when the mouth opens.**
-   Fingers together: 0.17–0.20 with the mouth closed, rising to 0.24–0.28 while it is open
-   (the fingers drift apart). Relaxed fingers: 0.30–0.45. M2 needs hysteresis here, and possibly
-   a per-user threshold from calibration (M5), or only the index–middle–ring gaps.
+3. **Finger spread alone cannot be the activation "safety": puppet and relaxed overlap.** The
+   medians separate (puppet 0.17–0.20 mouth closed, 0.24–0.28 open; relaxed 0.30–0.45), but
+   frame by frame, with no reaction trim, four puppet takes peak at 0.31–0.37 while talking or
+   open (0deg-2m open: 0.37) and relaxed fingers dip to 0.21–0.28. Opening the mouth pushes
+   spread up because the index fingertip counts in both the mouth and the spread measurement.
+   Index–middle–ring gaps only (no pinky) lower the open-mouth values but still overlap while
+   talking (puppet up to 0.37, relaxed down to 0.14). **M2:** activation needs hysteresis *plus*
+   a time debounce — e.g. fingers together for ~150 ms to turn on, apart for ~200 ms to turn
+   off — and possibly a per-user threshold from calibration (M5).
 4. **The webcam ran at 10 fps because of the capture backend, not the computer.** With DirectShow
    the camera only offers uncompressed YUY2 at 720p, which caps it at 10 fps; the default MSMF
    backend gives 30 fps at 1280×720. The preview now uses MSMF. Hand tracking costs ~19 ms/frame,
@@ -103,13 +108,15 @@ The brief lists "MediaPipe + PyInstaller" as a risk, so the preview is also buil
 (CI's `package-smoke` job does the same on every push):
 
 ```powershell
+python -m puppetpresent.preview --check   # downloads the model if needed
 pyinstaller --noconfirm --onedir --name PuppetPreview `
-  --add-data "src/puppetpresent/hand_landmarker.task;." `
+  --add-data "$env:LOCALAPPDATA\PuppetPresent\hand_landmarker.task;." `
   --collect-all mediapipe src/puppetpresent/preview.py
 dist\PuppetPreview\PuppetPreview.exe --check
 ```
 
-The model is bundled next to the entry script (`;.`), which is where `preview.py` looks for it.
+The model is bundled next to the entry script (`;.`), which is where `preview.py` looks first,
+before its download cache.
 
 Result 2026-12-01: builds and `--check` passes first try (PyInstaller 6.22.3, MediaPipe 1.2.3).
 The `--onedir` bundle is 319 MB because `--collect-all mediapipe` takes everything — trim in M7.

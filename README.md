@@ -10,7 +10,7 @@ Try the hand-tracking preview: `python -m puppetpresent.preview` (see [M1 go/no-
 
 ## Development setup
 
-Requires Windows and Python 3.12.
+Requires Python 3.12. The app targets Windows (mouse control uses Win32); the hand-tracking preview runs on any OS.
 
 ```powershell
 py -3.12 -m venv .venv
