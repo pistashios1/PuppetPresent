@@ -168,22 +168,26 @@ def run_scored(engine, frames, start=0, step=33):
     return events, out
 
 
-def fingertips_behind_wrist():
-    pts = hand()
-    for tip in (INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP):
-        pts[tip] = (pts[tip][0], pts[tip][1], 0.05)
-    pts[THUMB_TIP] = (0.0, 0.0, 0.05)
-    return pts
+def tilted_up():
+    """The same puppet pointing at the ceiling: palm and fingers along -y, not toward the camera."""
+    return [(x, z, -y) for x, y, z in hand()]
 
 
 @pytest.mark.parametrize(
     "bad",
-    [(hand(), 0.6), (fingertips_behind_wrist(), 1.0), (hand(mouth=3.0), 1.0)],
-    ids=["low confidence", "fingertips away from camera", "impossible mouth"],
+    [(hand(), 0.6), (hand(mouth=3.0), 1.0)],
+    ids=["low confidence", "impossible mouth"],
 )
 def test_untrustworthy_frames_are_rejected_and_cannot_activate(bad):
     events, out = run_scored(GestureEngine(), [bad] * 20)
     assert events == [] and out.rejected and not out.active
+
+
+def test_a_puppet_tilted_up_stays_tracked():
+    # M3 live test: an earlier "fingertips toward the camera" check rejected this; M4 scrolls
+    # with tilt, so it must keep working.
+    events, out = run_scored(GestureEngine(), [(tilted_up(), 1.0)] * 10)
+    assert events == ["activate"] and out.active and not out.rejected
 
 
 def test_glitch_during_a_drag_releases_and_switches_off():

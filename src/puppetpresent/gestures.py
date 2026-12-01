@@ -124,9 +124,10 @@ class Params:
     history_ms: float = 250
     # Tracking-quality gate (M3): with the knuckles turned to the camera MediaPipe can output a
     # wrong hand. Such frames count as "no hand". Every committed puppet frame passes (score
-    # >= 0.93 for 95%, fingertips <= -0.06 m vs wrist, mouth <= 1.57); glitch stretches fail.
+    # >= 0.93 for 95%, mouth <= 1.57); glitch stretches fail. A "fingertips toward the camera"
+    # check was tried and dropped: it caught no extra glitches and rejected a puppet tilted up,
+    # which M4 needs for scrolling.
     min_score: float = 0.85
-    max_tip_depth: float = -0.02  # mean fingertip z minus wrist z, metres; negative = toward camera
     max_mouth: float = 2.0  # no real puppet opens this wide (M1 max ~1.7)
 
 
@@ -152,13 +153,8 @@ class GestureEngine:
         self._fx = OneEuroFilter(self.p.min_cutoff, self.p.beta)
         self._fy = OneEuroFilter(self.p.min_cutoff, self.p.beta)
 
-    def trustworthy(self, world: list[Point], score: float, m: dict[str, float]) -> bool:
-        tip_depth = sum(world[i][2] for i in (INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)) / 4
-        return (
-            score >= self.p.min_score
-            and tip_depth - world[WRIST][2] <= self.p.max_tip_depth
-            and m["mouth"] <= self.p.max_mouth
-        )
+    def trustworthy(self, score: float, m: dict[str, float]) -> bool:
+        return score >= self.p.min_score and m["mouth"] <= self.p.max_mouth
 
     def update(
         self,
@@ -171,7 +167,7 @@ class GestureEngine:
         score is MediaPipe's handedness confidence for that hand."""
         events: list[str] = []
         m = pose_metrics(world) if world else None
-        rejected = m is not None and not self.trustworthy(world, score, m)
+        rejected = m is not None and not self.trustworthy(score, m)
         if rejected:
             # Treat as no hand: the hand-lost rule then releases and switches off within apart_ms.
             m, image = None, None
