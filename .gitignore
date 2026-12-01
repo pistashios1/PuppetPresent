@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Packaging (PyInstaller)
+build/
+dist/
+*.spec
+
+# MediaPipe model files are downloaded, not committed
+*.task
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db

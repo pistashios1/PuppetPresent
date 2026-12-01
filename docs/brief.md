@@ -1,0 +1,103 @@
+# PuppetPresent — Project Brief
+
+*Drafted 2026-12-01 from the planning conversation. Living document — update as decisions change.*
+
+## 1. Vision
+A Windows desktop app that turns a bare hand making a "talking puppet" shape into a mouse. Built for presenting and demoing from a relaxed, stepped-back position — the feel of a game controller or a conductor's baton, with a memorable puppet twist.
+
+- **Type:** personal, solo, open-source portfolio project
+- **Primary goal:** learning, with guidance from Claude Code
+- **Showcase:** public GitHub repo + demo video
+- **Timeline:** aim to finish within winter break (no hard deadline)
+- **Dev-cycle extras wanted:** CI/CD, documentation, tests
+
+## 2. Core interaction model
+
+### Activation (the "safety")
+Tracking is active only when **both** are true:
+1. A hand is pointed at the camera in puppet fashion (fingers extended outward from the palm)
+2. Index–pinky (the top 4 fingers) are held tightly together
+
+If either condition is lost → cursor freezes and any held button is released. Relaxing the four fingers is the universal "stop".
+
+### Gestures (v1)
+| Gesture | Action |
+|---|---|
+| Move puppet around the frame | Move cursor (absolute / touchscreen-style mapping by default) |
+| Open mouth (thumb drops from fingers) | Mouse button **down** |
+| Close mouth | Mouse button **up** → open + move + close = drag |
+| Two quick mouth openings | Double-click |
+| Quick flick left / right | Previous / next slide (arrow keys) |
+| Head tilt / flick up–down | Smooth scroll (see open question on scrolling) |
+
+### Cursor modes (user setting)
+- **Touchscreen (default):** hand position in frame maps to screen position
+- **Joystick (toggle):** offset from center sets cursor velocity
+- **Mixed (toggle):** position for coarse moves, tilt for fine adjustment
+
+### Presentation mode
+Optional toggle, and possibly auto-enabled when PowerPoint is the foreground window (feasible on Windows by checking the foreground process). Exact behavior TBD.
+
+## 3. Calibration & profiles
+- Modeled on Touch ID enrollment: a fresh install has no profiles; each user/hand is enrolled
+- Enrollment: user points the puppet at the camera, then "talks" for a few seconds
+- Calibration records which hand is the puppet (left/right handled automatically)
+- **Stretch:** train a small per-user gesture classifier on the 21 hand landmarks during enrollment, locally, in seconds (TensorFlow/Keras or similar) — to be workshopped during planning
+
+## 4. Customization
+In priority order:
+1. **Gesture → action remapping** — the guiding principle, like Windows trackpad gestures
+2. **Handedness** — handled by calibration
+3. **Sensitivity & smoothing** — key to the feel
+4. **Per-user profiles**
+5. **Scroll step / speed** — decide after a working demo
+
+## 5. Proposed tech stack (to be confirmed)
+| Concern | Candidate |
+|---|---|
+| Language | Python |
+| Camera frames, drawing | OpenCV |
+| Hand landmarks | MediaPipe Tasks — Hand Landmarker (21 points/hand) |
+| Jitter smoothing | One Euro filter (standard for pointer smoothing) |
+| Mouse/keyboard injection | Win32 `SendInput` (via ctypes or pywin32) — lower latency than PyAutoGUI |
+| UI | Leaning PySide6 (Qt); compare alternatives before committing |
+| Per-user ML (stretch) | TensorFlow/Keras or scikit-learn on landmark vectors |
+| Packaging | PyInstaller → Windows .exe |
+| Quality | ruff (lint/format), pytest, pre-commit |
+| CI/CD | GitHub Actions: lint + test on push; build .exe and attach to a release on version tags |
+| Docs | README + docs folder (possibly MkDocs), architecture notes, changelog |
+
+## 6. Risks & mitigations
+| Risk | Mitigation |
+|---|---|
+| Facing-the-camera pose is the hardest angle for hand tracking (fingers hide each other; mouth opening is in the depth direction) | Milestone 1 is a go/no-go landmark test at this angle; fallback is a ~45° "conductor" angle |
+| Hand is small in frame at distance (720p laptop camera) | Find the realistic working range early; consider cropping/zooming on the region around the detected hand |
+| Scroll tilt also shifts hand position → cursor drift | Design scroll as a flick with inertia, or as a distinct state; prototype both |
+| Accidental clicks | Hysteresis (separate open/close thresholds), debounce timing |
+| Simulated input can't reach apps running as administrator (Windows UIPI) | Document; optional "run as administrator" |
+| Packaging MediaPipe with PyInstaller needs extra setup | Set up packaging early in CI, not at the end — first smoke build of the M1 preview script |
+
+## 7. Milestones (draft, about 1 week each, flexible)
+- **M0 — Setup:** repo, virtual environment, project layout, ruff/pytest/pre-commit, first GitHub Actions workflow
+- **M1 — Go/no-go:** script that previews the webcam with the hand skeleton drawn; test the puppet pose at several angles and distances; PyInstaller smoke build of that script
+- **M2 — Gesture engine:** activation detection, mouth open/close with hysteresis, smoothing; unit tests on recorded landmark data
+- **M3 — Mouse control:** Win32 `SendInput` move/press/release, drag, double-click, release-on-deactivate safety
+- **M4 — Navigation:** slide flicks, scrolling prototype, presentation mode
+- **M5 — Calibration & profiles:** enrollment flow, saved profiles, optional ML classifier
+- **M6 — UI:** docked app with live skeleton preview, collapsible settings panels, gesture remapping
+- **M7 — Ship:** .exe release through CI, docs, demo video
+
+## 8. Deferred (v2+)
+- Right-click and zoom (Ctrl + scroll), possibly via the other hand as a modifier
+- Dynamic hand switching
+- macOS / mobile ports
+
+## 9. Open questions
+- Scrolling: flick-with-inertia vs continuous tilt; how to avoid cursor drift
+- Presentation mode: exact behavior; auto-detect PowerPoint?
+- UI toolkit comparison and final layout (video-call style with collapsible settings)
+- Whether, and how, to include the per-user ML classifier
+- Realistic working distance and camera requirements
+
+## Decision log
+- 2026-12-01 — MIT license; plain `venv` + `pip` (no uv); Python 3.12; CI runs on `windows-latest`; `src/` layout.
