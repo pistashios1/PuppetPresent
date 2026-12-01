@@ -137,6 +137,13 @@ class Params:
     breakout: float = 0.018
     lookback_ms: float = 100
     history_ms: float = 250
+    # After a click the cursor stays frozen for the double-click window only while the hand stays
+    # near where it released; moving this far follows right away. Every double-click in the takes
+    # moved <= 0.011 between release and the 2nd press. (Review: the full 500 ms hold felt laggy.)
+    release_move: float = 0.012
+    # Leaving a freeze eases to the hand over this long instead of jumping (drag starts jumped
+    # 200-600 px at --gain 1.5, blinking the cursor into place).
+    glide_ms: float = 120
     # Tracking-quality gate (M3): with the knuckles turned to the camera MediaPipe can output a
     # wrong hand. Such frames count as "no hand". Every committed puppet frame passes (score
     # >= 0.93 for 95%, mouth <= 1.57); glitch stretches fail. A "fingertips toward the camera"
