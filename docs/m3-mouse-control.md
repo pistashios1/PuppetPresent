@@ -81,8 +81,17 @@ M5 calibration mirrors it.
 
 ### Activation changes
 
-- **Off while pressed: spread > 0.45** (0.28 otherwise). The open mouth pushes spread up; relaxed
-  fingers still reach 0.46–0.65.
+- **Off while pressed: spread > 0.50** (0.28 otherwise). The open mouth pushes spread up. First set
+  to 0.45 (from the M1 relaxed take, 0.46–0.65); then in the live test an open puppet read
+  0.43–0.50 and 0.45 cancelled presses within 250 ms (5 in 3 takes) and kept missing deliberate
+  cancels. 0.50: 0 false cancels, deliberate cancels with a clearly spread palm still work, 0
+  drop-outs in every fixture (0.52 starts missing cancels).
+- **Limit: with the mouth open, a spread palm can look exactly like an open puppet.** In the bug
+  takes both read fan angle 42–50°, spread 0.45–0.48, mouth ~1.2 (M1's open puppets: fan 5–29°,
+  spread 0.24–0.28 — the way the user opens the puppet drifted). A palm spread to ~0.44 doesn't
+  cancel a drag. **Closing the mouth, the hotkey, or pulling the hand away always release.**
+  Tried and rejected: subsets of finger gaps (all widen together), fan angle (overlaps).
+  Per-user calibration in M5 should learn this boundary.
 - **Off: 0.32 → 0.28.** A relaxed hand hovered around 0.30 and stayed on: in the relax retake it
   was active 75% of the relax phase, now 56%, with no puppet drop-outs (grid over 0.26–0.32).
   The first ~2 s of relaxing still read *more* "together" than a puppet (0.13–0.16), so no
@@ -108,8 +117,13 @@ Dev laptop webcam, 2560×1440 primary + 1920 px secondary, right hand.
 | Double-click a file in Explorer | ✅ | ✅ |
 | Drag a window | ✅ | ✅ (fast moves can drop it, see below) |
 | Select text | ✅ | ✅ |
-| Spread fingers mid-drag → releases | ✅ | ✅ |
+| Spread fingers mid-drag → releases | ✅ | ✅ (but see the "fast drag start" bug below) |
 | Hotkey mid-drag → releases | ✅ | ✅ |
+
+**Found after the checklist:** starting a drag by opening the mouth while moving fast, a spread
+palm did not cancel and presses dropped on their own. Fixed as far as the data allows (off while
+pressed 0.45 → 0.50, see "Activation changes"); the spread palm that reads like an open puppet
+remains a known limit.
 
 **2 m: dropped from v1.** Drags dropped and re-grabbed whatever was behind the window, and mouth
 openings were often missed. The session log had 4 short on/off flickers in the 2 m part vs 1
@@ -127,8 +141,10 @@ everything worked except tilting the puppet up, which flickered in and out (fine
    switch-off, require the mouth closed for a moment before the next press.
 4. **Drags start with a jump**: the cursor stays frozen until the 132 px breakout, then jumps to
    the hand. Short text selections (a few characters) aren't possible yet.
-5. **Primary monitor only**; the box is tuned for a right hand.
-6. **Dynamic box (idea for M5):** centre the box on where the hand is when the puppet switches on
+5. **Spread palm vs open puppet while dragging** can be indistinguishable (see "Activation
+   changes"); needs per-user calibration (M5).
+6. **Primary monitor only**; the box is tuned for a right hand.
+7. **Dynamic box (idea for M5):** centre the box on where the hand is when the puppet switches on
    (or where it rests during enrollment), so nobody has to reach for a fixed area and left hands
    work without `--map-x`.
-7. Breakout, box and smoothing were tuned at 1 m on one laptop; retune with other cameras.
+8. Breakout, box and smoothing were tuned at 1 m on one laptop; retune with other cameras.

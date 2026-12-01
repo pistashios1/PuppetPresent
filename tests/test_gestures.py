@@ -213,3 +213,22 @@ def test_relaxing_switches_off_and_the_puppet_part_is_never_rejected():
     # Relaxed fingers first read like a puppet (spread 0.13-0.16), so this can't reach 0;
     # 0.28 brought it from 75% to 56%. Guard against regressions.
     assert sum(o.active for o in talk) / len(talk) <= 0.6
+
+
+def test_opening_the_mouth_does_not_cancel_the_press():
+    """M3 bug demo: an open puppet read spread 0.43-0.50 and 0.45 cancelled presses within 250 ms.
+
+    Also covers a clearly spread palm (>= 0.50) still ending a drag. A palm spread only to ~0.44
+    (2-8 s in this take) reads like an open puppet and does NOT cancel: a known limit (M5)."""
+    e, events = GestureEngine(), []
+    lines = (FIXTURES.parent / "m3" / "spread-cancel-demo.jsonl").read_text("utf-8").splitlines()
+    for line in lines:
+        r = json.loads(line)
+        world, image = (r["world"], r["image"]) if r["hand"] else (None, None)
+        out = e.update(world, image, r["t_ms"], r.get("score", 1.0))
+        events += [(r["t_ms"], r["phase"], ev) for ev in out.events]
+    presses = [t for t, _, ev in events if ev == "press"]
+    offs = [t for t, _, ev in events if ev == "deactivate"]
+    assert presses
+    assert not any(0 <= off - press < 500 for press in presses for off in offs)
+    assert any(ph == "talk" and ev == "deactivate" for _, ph, ev in events)

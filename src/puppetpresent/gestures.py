@@ -94,12 +94,15 @@ class Params:
     # to 0.37 in single frames while talking; relaxed 0.21-0.65. Chosen by replaying the M1 takes
     # over a grid: no drop-outs in puppet takes, never active in the relaxed take.
     together_below: float = 0.24
-    # M3: lowered from 0.32. A relaxed hand hovers around 0.30 and stayed on; with 0.45 while
-    # pressed, 0.26-0.32 all keep every puppet take drop-out free (M3 grid, relax retake).
+    # M3: lowered from 0.32. A relaxed hand hovers around 0.30 and stayed on; with the higher bar
+    # while pressed, 0.26-0.32 all keep every puppet take drop-out free (M3 grid, relax retake).
     apart_above: float = 0.28
-    # While the button is held the open mouth pushes spread up (M2 live test), so a drag needs a
-    # higher bar to end; relaxed fingers still reach 0.46-0.65 (M1 relaxed take).
-    apart_above_pressed: float = 0.45
+    # While the button is held the open mouth pushes spread up, so a drag needs a higher bar to end.
+    # M3 live test: an open puppet read 0.43-0.50 and cancelled presses at 0.45 (5 in 3 takes);
+    # 0.50 gives 0 false cancels and still ends a drag when the palm is clearly spread. With the
+    # mouth open, a spread palm can read exactly like an open puppet (fan and spread too), so this
+    # cancel isn't reliable for every hand; closing the mouth always releases. Per-user: M5.
+    apart_above_pressed: float = 0.50
     together_ms: float = 150
     apart_ms: float = 300
     # Mouth (thumb gap, in palm lengths): closed <= 0.34, open >= 1.28 in every M1 take.
