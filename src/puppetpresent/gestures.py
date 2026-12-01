@@ -113,9 +113,9 @@ class Params:
     # never twists into angles that track badly; same width and height as a fraction of the
     # 16:9 frame so x and y move at the same speed on a 16:9 screen; shifted right because a right
     # hand sits right of centre in the mirrored view (left hands: pass --map-x 0.25,0.6 until M5
-    # calibration flips it).
+    # calibration flips it); low enough that the hand can rest (M3 live test).
     map_x: tuple[float, float] = (0.40, 0.75)
-    map_y: tuple[float, float] = (0.22, 0.57)
+    map_y: tuple[float, float] = (0.30, 0.65)
     # Sticky click, see docs/m3-mouse-control.md. Breakout is a fraction of the camera frame's
     # width, because click drift is a hand movement: it scales with the map box and monitor the
     # same way. 0.018 = 77 px on a 2560 px monitor with a 0.6-wide box; every M1 click <= 63 px.

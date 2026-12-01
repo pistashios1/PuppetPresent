@@ -18,7 +18,7 @@ A Windows desktop app that turns a bare hand making a "talking puppet" shape int
 
 *Decided in M2 — see [m2-gesture-engine.md](m2-gesture-engine.md).* Tracking turns on when a hand is detected with index–pinky (the top 4 fingers) held together for 150 ms **and the mouth closed**, so activating never clicks. "Pointed at the camera" was dropped: M1 found no reliable way to measure it (finding 5 in [m1-go-no-go.md](m1-go-no-go.md)).
 
-It turns off when the fingers are spread apart for 300 ms or the hand is lost for 300 ms → cursor freezes and any held button is released. **Spreading the four fingers is the universal "stop"** — merely loosening them reads too close to the puppet pose (finger spread overlaps frame by frame, M1 finding 3), which is why activation uses hysteresis plus hold times.
+It turns off when the fingers are spread apart for 300 ms (spread > 0.28, or > 0.45 while the button is held — M3) or the hand is lost or badly tracked for 300 ms → cursor freezes and any held button is released. **Spreading the four fingers is the universal "stop"** — merely loosening them reads too close to the puppet pose (finger spread overlaps frame by frame, M1 finding 3), which is why activation uses hysteresis plus hold times.
 
 ### Gestures (v1)
 
@@ -92,7 +92,7 @@ In priority order:
 - **M2 — Gesture engine:** activation detection, mouth open/close with hysteresis, smoothing; unit tests on recorded landmark data
 - **M3 — Mouse control:** Win32 `SendInput` move/press/release, drag, double-click, release-on-deactivate safety
 - **M4 — Navigation:** slide flicks, scrolling prototype, presentation mode
-- **M5 — Calibration & profiles:** enrollment flow, saved profiles, optional ML classifier
+- **M5 — Calibration & profiles:** enrollment flow, saved profiles, optional ML classifier; dynamic map box centred on the user's resting hand (M3 idea)
 - **M6 — UI:** docked app with live skeleton preview, collapsible settings panels, gesture remapping
 - **M7 — Ship:** .exe release through CI, docs, demo video
 
@@ -108,7 +108,7 @@ In priority order:
 - Presentation mode: exact behavior; auto-detect PowerPoint?
 - UI toolkit comparison and final layout (video-call style with collapsible settings)
 - Whether, and how, to include the per-user ML classifier
-- Realistic working distance and camera requirements — M1: at least 2 m on a 720p laptop webcam at 30 fps
+- Realistic working distance and camera requirements — M1: hands *detected* to 2 m on a 720p laptop webcam at 30 fps; M3: reliable *control* only at ~1 m (1.5 m flickers when tilted up, 2 m drops drags)
 - ~~Is "pointed at the camera" needed for activation?~~ No — dropped in M2.
 - Do drags survive wide mouth openings, and do clicks drift? Check in M3 (see "Watch in M3" in [m2-gesture-engine.md](m2-gesture-engine.md)).
 
@@ -118,3 +118,4 @@ In priority order:
 - 2026-12-01 — M1 go/no-go: **GO with the facing-camera (0°) pose.** 100% detection to 2 m on a 720p laptop webcam; mouth open/closed separates cleanly. Webcam capture uses the default MSMF backend (DirectShow capped it at 10 fps). The 3D "pointing" angle is unreliable — revisit the "pointed at camera" activation condition in M2. See [m1-go-no-go.md](m1-go-no-go.md).
 - 2026-12-01 — After M1 review: activation condition 1 under review (lean: hand detected + fingers together); finger "together" needs hysteresis + time debounce; crop/zoom fallback dropped for v1; calibration stores MediaPipe's raw handedness label. Model pinned to hand_landmarker v1 (SHA-256 checked), downloaded to `%LOCALAPPDATA%\PuppetPresent\`.
 - 2026-12-01 — M2 gesture engine: activation = hand + fingers together (< 0.24 for 150 ms) + mouth closed; off = spread > 0.32 for 300 ms or hand lost 300 ms; stop gesture is *spread* (not relax) the fingers; mouth open > 0.9 / closed < 0.5; cursor = wrist + knuckles, One Euro filtered. "Pointed at the camera" dropped. Double-click left to Windows.
+- 2026-12-01 — M3 real mouse control ([m3-mouse-control.md](m3-mouse-control.md)): `preview --live` drives SendInput (absolute, virtual desktop, per-monitor DPI aware). Cursor anchor = wrist (40% less click drift). Map box 0.40–0.75 × 0.30–0.65 (small, right-hand side, tuned live). Sticky click with breakout 0.018 of frame width and the double-click window. Off threshold 0.28 (0.45 while pressed); tracking-quality gate (confidence < 0.85 or mouth > 2.0 = no hand). Pause hotkey Ctrl+Alt+Shift+P. v1 range is ~1 m; 2 m dropped. Manual checklist passes at 1 m, 100% and 150%.

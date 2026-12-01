@@ -1,5 +1,9 @@
 # M2 — Gesture engine
 
+> **Changed in M3** ([m3-mouse-control.md](m3-mouse-control.md)): the cursor follows the wrist
+> alone; off threshold 0.28 (0.45 while pressed); a tracking-quality gate treats low-confidence
+> or impossible frames as "no hand"; smoothing `min_cutoff` 0.5 Hz. The numbers below are M2's.
+
 `src/puppetpresent/gestures.py` turns one frame of MediaPipe landmarks (or "no hand") plus a
 timestamp into the puppet's state and mouse-style events. It has no camera or OS code, so it is
 tested by replaying recorded takes. M3 will turn its events into real mouse input.
