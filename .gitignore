@@ -13,6 +13,10 @@ dist/
 
 # MediaPipe model files are downloaded, not committed
 *.task
+*.part
+
+# Landmark recordings from the preview tool (copy chosen ones into tests/fixtures/)
+recordings/
 
 # Editors / OS
 .vscode/
