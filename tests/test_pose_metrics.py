@@ -1,9 +1,11 @@
 import pytest
 
 from puppetpresent.gestures import (
+    INDEX_MCP,
     INDEX_TIP,
     MIDDLE_MCP,
     MIDDLE_TIP,
+    PINKY_MCP,
     PINKY_TIP,
     RING_TIP,
     THUMB_TIP,
@@ -36,6 +38,18 @@ def test_upright_is_the_palm_angle_above_horizontal():
     pts = puppet(0.0)
     pts[MIDDLE_MCP] = (0.0, -0.1, 0.0)  # knuckles straight above the wrist (world y is down)
     assert pose_metrics(pts)["upright"] == pytest.approx(90.0)
+
+
+def test_yaw_and_roll():
+    pts = puppet(0.0)
+    assert pose_metrics(pts)["yaw"] == pytest.approx(0.0)  # pointing at the camera
+    pts[MIDDLE_MCP] = (0.1, 0.0, -0.1)  # turned 45 deg toward +x
+    pts[INDEX_MCP], pts[PINKY_MCP] = (0.0, 0.0, 0.0), (0.05, 0.0, 0.0)  # knuckles level
+    assert pose_metrics(pts)["roll"] == pytest.approx(0.0)
+    pts[PINKY_MCP] = (-0.05, 0.05, 0.0)  # pinky side 45 deg lower (other hand: x flipped)
+    m = pose_metrics(pts)
+    assert m["yaw"] == pytest.approx(45.0)
+    assert m["roll"] == pytest.approx(45.0)
 
 
 def test_spread_fingers():

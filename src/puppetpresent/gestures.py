@@ -27,16 +27,24 @@ def pose_metrics(pts: list[Point]) -> dict[str, float]:
     spread:  mean gap between neighbouring fingertips (small = fingers together)
     upright: degrees the wrist->middle knuckle line rises above the camera's horizontal
              (puppet ~40-90, hand lying flat on a mouse or desk ~0); world y points down
+    yaw:     degrees that line turns sideways from pointing at the camera (sign: image x)
+    roll:    degrees the index->pinky knuckle line tilts from level (+ = pinky side lower;
+             either hand)
+    yaw and roll are raw readouts for testing (preview), best read as changes from your usual
+    pose (a puppet at "0 deg" reads yaw ~ -40); nothing uses them yet.
     """
     palm = math.dist(pts[WRIST], pts[MIDDLE_MCP])
     jaw = tuple((a + b) / 2 for a, b in zip(pts[INDEX_TIP], pts[MIDDLE_TIP], strict=True))
     tips = [pts[i] for i in (INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)]
     gaps = [math.dist(a, b) for a, b in zip(tips, tips[1:], strict=False)]
-    rise = (pts[WRIST][1] - pts[MIDDLE_MCP][1]) / palm
+    fwd = [b - a for a, b in zip(pts[WRIST], pts[MIDDLE_MCP], strict=True)]
+    side = [b - a for a, b in zip(pts[INDEX_MCP], pts[PINKY_MCP], strict=True)]
     return {
         "mouth": math.dist(pts[THUMB_TIP], jaw) / palm,
         "spread": sum(gaps) / len(gaps) / palm,
-        "upright": math.degrees(math.asin(max(-1.0, min(1.0, rise)))),
+        "upright": math.degrees(math.asin(max(-1.0, min(1.0, -fwd[1] / palm)))),
+        "yaw": math.degrees(math.atan2(fwd[0], -fwd[2])),
+        "roll": math.degrees(math.atan2(side[1], abs(side[0]))),
     }
 
 

@@ -263,7 +263,8 @@ def run(
                 )
                 lines += [
                     f"{side_name} hand ({side.score:.2f})  palm {palm_px:.0f}px",
-                    f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}  upright {m['upright']:.0f}",
+                    f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}",
+                    f"upright {m['upright']:.0f}  yaw {m['yaw']:.0f}  roll {m['roll']:.0f}",
                 ]
                 row.update(
                     hand=side_name,
