@@ -6,6 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Least privilege: jobs only need to check out the code.
+permissions:
+  contents: read
+
+# A newer push to the same branch/PR cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint-and-test:
     # Windows-only app (Win32 SendInput later), so test where it will run.
