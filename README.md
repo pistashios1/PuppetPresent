@@ -6,11 +6,23 @@ PuppetPresent is a Windows desktop app that tracks a bare hand held in a "talkin
 
 > **Status:** early development. M3 done: the puppet drives the real mouse at about 1 m (click, double-click, drag). Next is M4: slide flicks and scrolling.
 
-## Try it (Windows)
+## Download (Windows, no Python needed)
+
+1. Get the latest `PuppetPresent-<version>-win64.zip` from [Releases](https://github.com/pistashios1/PuppetPresent/releases) and unzip it anywhere.
+2. Double-click **`PuppetPresent - mouse control.cmd`** in the unzipped folder. `PuppetPresent.exe` on its own only shows the tracking; from a terminal, `.\PuppetPresent.exe --live` (plus any option below) controls the mouse.
+3. **"Windows protected your PC"**: click **More info → Run anyway**. The exe isn't code-signed yet, so SmartScreen doesn't know it.
+
+The folder is about 320 MB (MediaPipe); a smaller build and an installer are planned for M7.
+
+## Try it
+
+With the download, use the `.cmd` above. After a [developer install](#development-setup):
 
 ```powershell
-python -m puppetpresent.preview --live
+puppetpresent --live
 ```
+
+(`python -m puppetpresent.preview --live` does the same.) The tips below apply either way.
 
 - Make the puppet (four fingers together, thumb below) inside the blue box on the preview, mouth closed: a green border means it controls the mouse.
 - Open the mouth to press, close it to release; open, move and close to drag; two quick flaps to double-click.
@@ -31,6 +43,8 @@ pip install -e ".[dev]"
 pre-commit install
 ```
 
+Just want the command, without cloning? `pipx install git+https://github.com/pistashios1/PuppetPresent`, then `puppetpresent --live`.
+
 Run the checks:
 
 ```powershell
@@ -38,6 +52,16 @@ ruff check .
 ruff format --check .
 pytest
 ```
+
+Build the exe locally (same script as CI): `./scripts/build-exe.ps1` → `dist\PuppetPresent\`.
+
+### Releasing
+
+`version` in `pyproject.toml` is the single source of truth; the tag only confirms it.
+
+1. Set `version` (e.g. `0.1.0`, or `0.1.0rc1` for a pre-release) and merge that to main.
+2. Tag the commit and push the tag: `git tag v0.1.0` and `git push origin v0.1.0` (`v0.1.0-rc1` matches `0.1.0rc1`).
+3. The Release workflow fails if tag and version differ; otherwise it tests, builds, zips `dist\PuppetPresent\` and publishes a GitHub Release with generated notes (marked pre-release for rc/alpha/beta versions).
 
 ## Docs
 

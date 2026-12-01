@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "puppetpresent"
-version = "0.0.1"
+version = "0.0.2rc1"
 description = "Control your mouse with a hand-puppet gesture through your webcam."
 readme = "README.md"
 license = "MIT"
@@ -19,8 +19,13 @@ dependencies = [
     "numpy",
 ]
 
+# `puppetpresent --live` after install. Points at the preview until the real app exists (M6).
+[project.scripts]
+puppetpresent = "puppetpresent.preview:main"
+
 [project.optional-dependencies]
 dev = [
+    "packaging", # scripts/release_version.py compares tag and project versions
     "pre-commit",
     "pyinstaller",
     "pytest",

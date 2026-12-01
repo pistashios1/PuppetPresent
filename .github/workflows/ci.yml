@@ -58,15 +58,8 @@ jobs:
           path: ~/AppData/Local/PuppetPresent
           key: hand-landmarker-fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
 
-      - name: Download model (if not cached) and self-check from source
-        run: python -m puppetpresent.preview --check
-
-      - name: Build exe
-        shell: pwsh # $env:LOCALAPPDATA below is PowerShell syntax
-        run: >
-          pyinstaller --noconfirm --onedir --name PuppetPreview
-          --add-data "$env:LOCALAPPDATA\PuppetPresent\hand_landmarker.task;."
-          --collect-all mediapipe src/puppetpresent/preview.py
-
-      - name: Self-check the exe
-        run: dist\PuppetPreview\PuppetPreview.exe --check
+      # Same script as the release workflow: self-check from source (downloads the model if not
+      # cached), build dist/PuppetPresent, check the model is bundled, self-check the exe.
+      - name: Build and self-check the exe
+        shell: pwsh
+        run: ./scripts/build-exe.ps1
