@@ -102,9 +102,16 @@ class Pointer:
 
     def update(self, out: Output, t_ms: float) -> str:
         """One frame. Returns the pointer state for the overlay."""
-        if self.paused or out.cursor is None:
+        if self.paused or not out.active:
             self.release()
             return "paused" if self.paused else "idle"
+        if out.cursor is None:
+            # Hand missing or rejected, but the engine is still in its grace period: hold the
+            # button and the cursor where they are, or a dropped frame would end a drag and the
+            # next frame would re-press somewhere else.
+            if not out.pressed:
+                self.mouse.release()
+            return self.stab.state
         target = map_to_screen(out.cursor, self.monitor, self.p.map_x, self.p.map_y)
         opening = out.mouth is not None and out.mouth > self.p.close_below
         pos = self.stab.update(t_ms, target, opening, out.pressed)

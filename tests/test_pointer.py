@@ -114,6 +114,18 @@ def test_pointer_releases_when_paused_and_when_deactivated():
     assert m.calls[-1] == ("release",)
 
 
+def test_pointer_holds_the_button_through_a_frame_without_a_hand():
+    # The engine stays active and pressed for its grace period but has no cursor: a drag must
+    # not drop and re-grab.
+    m = FakeMouse()
+    ptr = Pointer(m, MON, P, 500)
+    ptr.update(Output(True, True, (0.5, 0.45), ["press"], 1.4), 0)
+    ptr.update(Output(True, True, None, [], None, rejected=True), 33)
+    ptr.update(Output(True, True, (0.5, 0.45), [], 1.4), 66)
+    assert m.down
+    assert [c for c in m.calls if c[0] != "move"] == [("press",)]
+
+
 # --- Recorded takes through engine + pointer + FakeMouse ----------------------------------------
 
 
@@ -148,6 +160,7 @@ def test_take_clicks_balance_and_never_drop_out(path):
     assert "deactivate" not in events
     buttons = [c[0] for c in calls if c[0] != "move"]
     assert buttons and buttons == ["press", "release"] * (len(buttons) // 2)
+    assert buttons.count("press") == events.count("press")  # no extra drop + re-grab
 
 
 @pytest.mark.parametrize("path", PUPPET_TAKES, ids=lambda p: f"{p.parent.name}/{p.stem}")

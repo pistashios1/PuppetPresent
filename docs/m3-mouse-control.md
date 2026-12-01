@@ -134,7 +134,10 @@ everything worked except tilting the puppet up, which flickered in and out (fine
 
 1. **Range is ~1 m.** At 1.5–2 m the hand is small and harder angles drop out. Possible causes to
    check: landmark noise, and gate rejections at distance. M4's tilt-to-scroll will need this.
-2. **Fast drags can drop and re-grab.** Motion blur made the mouth read "closed" for ~343 ms (no
+2. **Fast drags can drop and re-grab.** Part of this was a pointer bug, fixed after review: a
+   frame without a usable hand released the real button even though the engine was still
+   holding it, and the next frame pressed again (one take sent 7 presses for 3). Now the
+   button and cursor hold through the engine's 300 ms grace. What's left: motion blur made the mouth read "closed" for ~343 ms (no
    single-frame flickers: 0 of 17 release→press gaps under 150 ms). A longer release hold would
    make normal drops sluggish; revisit if it bites in practice.
 3. **A drop followed by a re-press grabs what's under the cursor.** Idea: after an unplanned
