@@ -1,0 +1,56 @@
+name: Release
+
+# Push a tag like v0.1.0 (or v0.1.0-rc1 for a pre-release) whose version matches pyproject.toml.
+on:
+  push:
+    tags: ["v*"]
+
+# Creating a GitHub Release needs write access; this workflow only. CI stays read-only.
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+defaults:
+  run:
+    shell: pwsh # every step below uses PowerShell syntax ($env:..., backticks)
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Tag must match project.version
+        id: version
+        # The tag name goes in through an environment variable, never pasted into the script.
+        run: python scripts/release_version.py "$env:GITHUB_REF_NAME" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: pytest
+
+      - name: Build and self-check the exe
+        run: ./scripts/build-exe.ps1
+
+      - name: Zip
+        run: >
+          Compress-Archive -Path dist/PuppetPresent
+          -DestinationPath "PuppetPresent-${{ steps.version.outputs.version }}-win64.zip"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $flags = @("--title", "PuppetPresent $env:GITHUB_REF_NAME", "--generate-notes")
+          if ("${{ steps.version.outputs.prerelease }}" -eq "true") { $flags += "--prerelease" }
+          gh release create "$env:GITHUB_REF_NAME" `
+            "PuppetPresent-${{ steps.version.outputs.version }}-win64.zip" @flags

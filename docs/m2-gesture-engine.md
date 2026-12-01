@@ -23,7 +23,7 @@ circle = cursor, filled red = pressed; events are printed with timestamps.
 ## How it works
 
 | Piece | Rule | Why |
-|---|---|---|
+| --- | --- | --- |
 | **Activation** | On when finger spread < 0.24 for 150 ms *with the mouth closed*; off when spread > 0.32 for 300 ms, or no hand for 300 ms | Spread overlaps between puppet and relaxed frame by frame (M1 finding 3), so it needs hysteresis *and* hold times |
 | **Mouth** | Open when mouth > 0.9, closed when < 0.5 | M1: closed ≤ 0.34, open ≥ 1.28 in every take |
 | **Press / release** | Pressed = active *and* mouth open | One rule covers click, drag and the safety release |
