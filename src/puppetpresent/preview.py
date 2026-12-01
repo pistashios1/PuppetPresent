@@ -291,6 +291,16 @@ def run(
                 (255, 200, 0),
                 2,
             )
+            bw, bh = round((box[0][1] - box[0][0]) * w), round((box[1][1] - box[1][0]) * h)
+            cv2.putText(
+                frame,
+                f"{bw}x{bh} px",
+                (round(box[0][0] * w) + 6, round(box[1][1] * h) - 8),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (255, 200, 0),
+                2,
+            )
             if out.cursor:
                 dot = (round(out.cursor[0] * w), round(out.cursor[1] * h))
                 if out.pressed:
@@ -349,6 +359,18 @@ def span(text: str) -> tuple[float, float]:
     return lo, hi
 
 
+def scale_box(box: tuple[float, float], gain: float) -> tuple[float, float]:
+    """Shrink (gain > 1) or grow (gain < 1) a box span around its centre: gain 2 = cursor moves
+    twice as far for the same hand movement."""
+    if gain <= 0:
+        raise ValueError(f"--gain must be above 0, got {gain}")
+    centre, half = (box[0] + box[1]) / 2, (box[1] - box[0]) / 2 / gain
+    lo, hi = centre - half, centre + half
+    if lo < 0 or hi > 1:
+        raise ValueError(f"--gain {gain} makes the box bigger than the camera frame")
+    return lo, hi
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
@@ -372,7 +394,17 @@ def main() -> int:
     parser.add_argument(
         "--map-y", type=span, default=defaults.map_y, help="same for height, e.g. 0.2,0.6"
     )
+    parser.add_argument(
+        "--gain",
+        type=float,
+        default=1.0,
+        help="cursor speed: shrinks the box around its centre, e.g. 1.5 = 1.5x faster",
+    )
     args = parser.parse_args()
+    try:
+        args.map_x, args.map_y = scale_box(args.map_x, args.gain), scale_box(args.map_y, args.gain)
+    except ValueError as e:
+        parser.error(str(e))
     if args.check:
         return self_check()
     if args.live:

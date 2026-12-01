@@ -93,7 +93,7 @@ In priority order:
 - **M3 — Mouse control:** Win32 `SendInput` move/press/release, drag, double-click, release-on-deactivate safety
 - **M4 — Navigation:** slide flicks, scrolling prototype, presentation mode
 - **M5 — Calibration & profiles:** enrollment flow, saved profiles, optional ML classifier; dynamic map box centred on the user's resting hand (M3 idea)
-- **M6 — UI:** docked app with live skeleton preview, collapsible settings panels, gesture remapping
+- **M6 — UI:** docked app with live skeleton preview, collapsible settings panels, gesture remapping; move and resize the blue map box on the preview with the mouse, like a window, before going live (M3 idea; M3 has `--map-x`/`--map-y`/`--gain`)
 - **M7 — Ship:** .exe release through CI, docs, demo video
 
 ## 8. Deferred (v2+)
