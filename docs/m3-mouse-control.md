@@ -85,7 +85,10 @@ M5 calibration mirrors it.
   to 0.45 (from the M1 relaxed take, 0.46–0.65); then in the live test an open puppet read
   0.43–0.50 and 0.45 cancelled presses within 250 ms (5 in 3 takes) and kept missing deliberate
   cancels. 0.50: 0 false cancels, deliberate cancels with a clearly spread palm still work, 0
-  drop-outs in every fixture (0.52 starts missing cancels).
+  drop-outs in every fixture (0.52 starts missing cancels). **Intended, not a workaround**
+  (decided after review): a drag should be harder to end by accident than plain tracking. A wide
+  spread still cancels; the dependable release is closing the mouth. Ignoring spread completely
+  while pressed was considered and turned down.
 - **Limit: with the mouth open, a spread palm can look exactly like an open puppet.** In the bug
   takes both read fan angle 42–50°, spread 0.45–0.48, mouth ~1.2 (M1's open puppets: fan 5–29°,
   spread 0.24–0.28 — the way the user opens the puppet drifted). A palm spread to ~0.44 doesn't
