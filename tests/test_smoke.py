@@ -5,7 +5,9 @@ import puppetpresent
 
 
 def test_package_installed():
-    assert puppetpresent.__version__ == "0.0.1"
+    # Don't hard-code the version: this would fail on every release bump.
+    assert isinstance(puppetpresent.__version__, str)
+    assert puppetpresent.__version__
 
 
 def test_vision_dependencies_import():

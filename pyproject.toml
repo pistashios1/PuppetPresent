@@ -10,8 +10,13 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-    "mediapipe",
-    "opencv-python",
+    # 1.x is the Tasks API; the legacy mp.solutions API is gone. Cap before a 2.0 breaks us.
+    "mediapipe>=1.2,<2",
+    # MediaPipe already depends on opencv-contrib-python. Requiring plain opencv-python too
+    # installs two packages into the same cv2 folder, which overwrite each other.
+    "opencv-contrib-python",
+    # preview.py imports numpy directly, so declare it instead of relying on MediaPipe.
+    "numpy",
 ]
 
 [project.optional-dependencies]
@@ -19,7 +24,8 @@ dev = [
     "pre-commit",
     "pyinstaller",
     "pytest",
-    "ruff",
+    # Keep in sync with the ruff-pre-commit rev in .pre-commit-config.yaml.
+    "ruff==0.17.6",
 ]
 
 [tool.ruff]
