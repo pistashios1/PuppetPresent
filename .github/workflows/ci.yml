@@ -52,8 +52,7 @@ jobs:
       - name: Install
         run: python -m pip install -e ".[dev]"
 
-      # Keyed on the pinned MODEL_SHA256 in preview.py: a new model version gets a new cache.
-      # A stale hit is harmless: the code checks the hash and re-downloads.
+      # Keyed on the pinned MODEL_SHA256 in preview.py (tests/test_ci_config.py keeps them in sync).
       - uses: actions/cache@v6
         with:
           path: ~/AppData/Local/PuppetPresent
@@ -63,6 +62,7 @@ jobs:
         run: python -m puppetpresent.preview --check
 
       - name: Build exe
+        shell: pwsh # $env:LOCALAPPDATA below is PowerShell syntax
         run: >
           pyinstaller --noconfirm --onedir --name PuppetPreview
           --add-data "$env:LOCALAPPDATA\PuppetPresent\hand_landmarker.task;."
