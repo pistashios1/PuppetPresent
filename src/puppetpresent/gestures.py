@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 WRIST, THUMB_TIP = 0, 4
 INDEX_MCP, MIDDLE_MCP, RING_MCP, PINKY_MCP = 5, 9, 13, 17
 INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP = 8, 12, 16, 20
-# Knuckles + wrist barely move when the mouth opens (M1: <= 0.19 palm lengths), fingertips do.
-ANCHOR = (WRIST, INDEX_MCP, MIDDLE_MCP, RING_MCP, PINKY_MCP)
+# Cursor anchor. Opening the mouth bends the knuckles, so the wrist moves least: closed->open
+# shift max 12.6 camera px vs 20.6 for wrist + 4 knuckles, for +0.16 px jitter (M3 analysis).
+# It also ignores wrist flicks, which M4 wants for slide changes.
+ANCHOR = (WRIST,)
 
 Point = tuple[float, float, float]
 
@@ -93,6 +95,9 @@ class Params:
     # over a grid: no drop-outs in puppet takes, never active in the relaxed take.
     together_below: float = 0.24
     apart_above: float = 0.32
+    # While the button is held the open mouth pushes spread up (M2 live test), so a drag needs a
+    # higher bar to end; relaxed fingers still reach 0.46-0.65 (M1 relaxed take).
+    apart_above_pressed: float = 0.45
     together_ms: float = 150
     apart_ms: float = 300
     # Mouth (thumb gap, in palm lengths): closed <= 0.34, open >= 1.28 in every M1 take.
@@ -101,6 +106,15 @@ class Params:
     # Cursor smoothing in normalized image units (0-1 across the frame).
     min_cutoff: float = 1.0
     beta: float = 10.0
+    # M3 pointer: this part of the camera frame maps to the whole monitor (the hand can't
+    # comfortably reach the frame edges).
+    map_x: tuple[float, float] = (0.2, 0.8)
+    map_y: tuple[float, float] = (0.15, 0.75)
+    # Sticky click, see docs/m3-mouse-control.md. Breakout is a fraction of monitor width because
+    # click drift in screen px scales with it: 3% = 77 px at 2560, above every M1 click (<= 63).
+    breakout: float = 0.03
+    lookback_ms: float = 100
+    history_ms: float = 250
 
 
 @dataclass
@@ -109,6 +123,7 @@ class Output:
     pressed: bool
     cursor: tuple[float, float] | None  # normalized image coords; None = frozen
     events: list[str] = field(default_factory=list)  # activate, deactivate, press, release
+    mouth: float | None = None  # raw mouth value, so the pointer can see an opening start
 
 
 class GestureEngine:
@@ -137,7 +152,8 @@ class GestureEngine:
         active = self.active.update(
             # Only switch on with the mouth closed, so activating never clicks by itself.
             want_on=m is not None and m["spread"] < self.p.together_below and not mouth_open,
-            want_off=m is None or m["spread"] > self.p.apart_above,
+            want_off=m is None
+            or m["spread"] > (self.p.apart_above_pressed if self.pressed else self.p.apart_above),
             t_ms=t_ms,
         )
         if active and not was_active:
@@ -156,4 +172,4 @@ class GestureEngine:
             x = sum(image[i][0] for i in ANCHOR) / len(ANCHOR)
             y = sum(image[i][1] for i in ANCHOR) / len(ANCHOR)
             cursor = (self._fx(x, t_ms / 1000), self._fy(y, t_ms / 1000))
-        return Output(active, self.pressed, cursor, events)
+        return Output(active, self.pressed, cursor, events, m["mouth"] if m else None)

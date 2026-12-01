@@ -1,10 +1,12 @@
 """M1 go/no-go tool: webcam preview with the hand skeleton and puppet-pose readouts.
 
 Run:  python -m puppetpresent.preview          (q / Esc quits, r starts the next guided take)
+      python -m puppetpresent.preview --live   (drive the real mouse; Ctrl+Alt+P pauses)
       python -m puppetpresent.preview --check  (load the model, detect on a blank frame, exit)
 """
 
 import argparse
+import atexit
 import hashlib
 import json
 import math
@@ -13,6 +15,7 @@ import sys
 import time
 import urllib.request
 from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -21,7 +24,9 @@ import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 from mediapipe.tasks.python.vision import drawing_styles, drawing_utils
 
-from puppetpresent.gestures import MIDDLE_MCP, WRIST, GestureEngine, pose_metrics
+from puppetpresent import mouse
+from puppetpresent.gestures import MIDDLE_MCP, WRIST, GestureEngine, Params, pose_metrics
+from puppetpresent.pointer import Pointer
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
@@ -144,7 +149,35 @@ def xyz(points, digits: int) -> list[list[float]]:
     return [[round(p.x, digits), round(p.y, digits), round(p.z, digits)] for p in points]
 
 
-def run(camera: int, width: int, height: int, min_detection: float) -> int:
+@contextmanager
+def live_pointer(params: Params, live: bool, hotkey: str):
+    """Yields a Pointer driving the real mouse (or None without --live); always releases."""
+    if not live:
+        yield None
+        return
+    if sys.platform != "win32":
+        raise SystemExit("--live sends Windows mouse input; it only works on Windows.")
+    mouse.make_dpi_aware()
+    pointer = Pointer(mouse.Win32Mouse(), mouse.primary_monitor(), params, mouse.double_click_ms())
+
+    def toggle_pause() -> None:
+        pointer.paused = not pointer.paused
+        if pointer.paused:
+            pointer.mouse.release()  # right away, in case the camera loop is stuck
+        print("paused" if pointer.paused else "resumed", flush=True)
+
+    keys = mouse.PauseHotkey(hotkey, toggle_pause)
+    if not keys.start():
+        print(f"Could not register {hotkey} (in use?); pause with q instead.", file=sys.stderr)
+    atexit.register(pointer.mouse.release)
+    try:
+        yield pointer
+    finally:
+        pointer.release()
+        keys.stop()
+
+
+def run(camera: int, width: int, height: int, min_detection: float, live: bool, hotkey: str) -> int:
     # Default backend (MSMF on Windows): DirectShow capped the dev laptop's webcam at 10 fps
     # at 720p (YUY2 only), MSMF gives 30 fps. See docs/m1-go-no-go.md.
     cap = cv2.VideoCapture(camera)
@@ -159,7 +192,10 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
     take_idx, take_start, recording = 0, 0.0, None
     engine = GestureEngine()
 
-    with make_landmarker(min_detection) as landmarker:
+    with (
+        make_landmarker(min_detection) as landmarker,
+        live_pointer(engine.p, live, hotkey) as pointer,
+    ):
         while True:
             ok, frame = cap.read()
             if not ok:
@@ -228,7 +264,8 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
 
             # Frames without a hand are recorded too, so detection rate can be measured.
             if phase and phase[0] != "get ready":
-                recording.write(json.dumps(row) + "\n")
+                # Compact: a 14 s take at 30 fps must stay under pre-commit's 500 KB limit.
+                recording.write(json.dumps(row, separators=(",", ":")) + "\n")
 
             out = engine.update(world_pts, image_pts, last_ts)
             for event in out.events:
@@ -243,6 +280,11 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
             lines.append(
                 ("ACTIVE" if out.active else "idle") + ("  PRESSED" if out.pressed else "")
             )
+            if pointer:
+                state = pointer.update(out, last_ts)
+                lines.append(
+                    f"PAUSED - {hotkey} resumes" if pointer.paused else f"LIVE  pointer: {state}"
+                )
 
             if phase:
                 put_big(frame, f"{phase[0].upper()}  {phase[1]:.0f}", PHASE_COLORS[phase[0]])
@@ -282,10 +324,17 @@ def main() -> int:
         "--min-detection", type=float, default=0.5, help="detection/presence confidence 0-1"
     )
     parser.add_argument("--check", action="store_true", help="self-test without a camera")
+    parser.add_argument("--live", action="store_true", help="drive the real mouse (Windows)")
+    parser.add_argument("--hotkey", default="ctrl+alt+p", help="pause/resume hotkey with --live")
     args = parser.parse_args()
     if args.check:
         return self_check()
-    return run(args.camera, args.width, args.height, args.min_detection)
+    if args.live:
+        try:
+            mouse.parse_hotkey(args.hotkey)  # fail fast on a typo, before the camera opens
+        except ValueError as e:
+            parser.error(str(e))
+    return run(args.camera, args.width, args.height, args.min_detection, args.live, args.hotkey)
 
 
 if __name__ == "__main__":

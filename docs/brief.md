@@ -3,6 +3,7 @@
 *Drafted 2026-12-01 from the planning conversation. Living document — update as decisions change.*
 
 ## 1. Vision
+
 A Windows desktop app that turns a bare hand making a "talking puppet" shape into a mouse. Built for presenting and demoing from a relaxed, stepped-back position — the feel of a game controller or a conductor's baton, with a memorable puppet twist.
 
 - **Type:** personal, solo, open-source portfolio project
@@ -14,13 +15,15 @@ A Windows desktop app that turns a bare hand making a "talking puppet" shape int
 ## 2. Core interaction model
 
 ### Activation (the "safety")
+
 *Decided in M2 — see [m2-gesture-engine.md](m2-gesture-engine.md).* Tracking turns on when a hand is detected with index–pinky (the top 4 fingers) held together for 150 ms **and the mouth closed**, so activating never clicks. "Pointed at the camera" was dropped: M1 found no reliable way to measure it (finding 5 in [m1-go-no-go.md](m1-go-no-go.md)).
 
 It turns off when the fingers are spread apart for 300 ms or the hand is lost for 300 ms → cursor freezes and any held button is released. **Spreading the four fingers is the universal "stop"** — merely loosening them reads too close to the puppet pose (finger spread overlaps frame by frame, M1 finding 3), which is why activation uses hysteresis plus hold times.
 
 ### Gestures (v1)
+
 | Gesture | Action |
-|---|---|
+| --- | --- |
 | Move puppet around the frame | Move cursor (absolute / touchscreen-style mapping by default) |
 | Open mouth (thumb drops from fingers) | Mouse button **down** |
 | Close mouth | Mouse button **up** → open + move + close = drag |
@@ -29,21 +32,26 @@ It turns off when the fingers are spread apart for 300 ms or the hand is lost fo
 | Head tilt / flick up–down | Smooth scroll (see open question on scrolling) |
 
 ### Cursor modes (user setting)
+
 - **Touchscreen (default):** hand position in frame maps to screen position
 - **Joystick (toggle):** offset from center sets cursor velocity
 - **Mixed (toggle):** position for coarse moves, tilt for fine adjustment
 
 ### Presentation mode
+
 Optional toggle, and possibly auto-enabled when PowerPoint is the foreground window (feasible on Windows by checking the foreground process). Exact behavior TBD.
 
 ## 3. Calibration & profiles
+
 - Modeled on Touch ID enrollment: a fresh install has no profiles; each user/hand is enrolled
 - Enrollment: user points the puppet at the camera, then "talks" for a few seconds
 - Calibration records which hand is the puppet (left/right handled automatically). Store whatever handedness label MediaPipe reports during enrollment and match that raw label at runtime, so it keeps working with cameras that already mirror the image (OBS, Windows camera effects). MediaPipe names the opposite hand on mirrored frames (M1 finding 6); the preview swaps the label for display only.
 - **Stretch:** train a small per-user gesture classifier on the 21 hand landmarks during enrollment, locally, in seconds (TensorFlow/Keras or similar) — to be workshopped during planning
 
 ## 4. Customization
+
 In priority order:
+
 1. **Gesture → action remapping** — the guiding principle, like Windows trackpad gestures
 2. **Handedness** — handled by calibration
 3. **Sensitivity & smoothing** — key to the feel
@@ -51,8 +59,9 @@ In priority order:
 5. **Scroll step / speed** — decide after a working demo
 
 ## 5. Proposed tech stack (to be confirmed)
+
 | Concern | Candidate |
-|---|---|
+| --- | --- |
 | Language | Python |
 | Camera frames, drawing | OpenCV |
 | Hand landmarks | MediaPipe Tasks — Hand Landmarker (21 points/hand) |
@@ -66,8 +75,9 @@ In priority order:
 | Docs | README + docs folder (possibly MkDocs), architecture notes, changelog |
 
 ## 6. Risks & mitigations
+
 | Risk | Mitigation |
-|---|---|
+| --- | --- |
 | Facing-the-camera pose is the hardest angle for hand tracking (fingers hide each other; mouth opening is in the depth direction) | **Retired in M1:** 100% detection and clean mouth open/closed separation at 0°; the 45° fallback is not needed |
 | Hand is small in frame at distance (720p laptop camera) | **Retired in M1:** 100% detection out to 2 m (palm 32 px); crop/zoom around the hand is not needed for v1 |
 | Scroll tilt also shifts hand position → cursor drift | Design scroll as a flick with inertia, or as a distinct state; prototype both |
@@ -76,6 +86,7 @@ In priority order:
 | Packaging MediaPipe with PyInstaller needs extra setup | Set up packaging early in CI, not at the end — first smoke build of the M1 preview script |
 
 ## 7. Milestones (draft, about 1 week each, flexible)
+
 - **M0 — Setup:** repo, virtual environment, project layout, ruff/pytest/pre-commit, first GitHub Actions workflow
 - **M1 — Go/no-go:** script that previews the webcam with the hand skeleton drawn; test the puppet pose at several angles and distances; PyInstaller smoke build of that script
 - **M2 — Gesture engine:** activation detection, mouth open/close with hysteresis, smoothing; unit tests on recorded landmark data
@@ -86,11 +97,13 @@ In priority order:
 - **M7 — Ship:** .exe release through CI, docs, demo video
 
 ## 8. Deferred (v2+)
+
 - Right-click and zoom (Ctrl + scroll), possibly via the other hand as a modifier
 - Dynamic hand switching
 - macOS / mobile ports
 
 ## 9. Open questions
+
 - Scrolling: flick-with-inertia vs continuous tilt; how to avoid cursor drift
 - Presentation mode: exact behavior; auto-detect PowerPoint?
 - UI toolkit comparison and final layout (video-call style with collapsible settings)
@@ -100,6 +113,7 @@ In priority order:
 - Do drags survive wide mouth openings, and do clicks drift? Check in M3 (see "Watch in M3" in [m2-gesture-engine.md](m2-gesture-engine.md)).
 
 ## Decision log
+
 - 2026-12-01 — MIT license; plain `venv` + `pip` (no uv); Python 3.12; CI runs on `windows-latest`; `src/` layout.
 - 2026-12-01 — M1 go/no-go: **GO with the facing-camera (0°) pose.** 100% detection to 2 m on a 720p laptop webcam; mouth open/closed separates cleanly. Webcam capture uses the default MSMF backend (DirectShow capped it at 10 fps). The 3D "pointing" angle is unreliable — revisit the "pointed at camera" activation condition in M2. See [m1-go-no-go.md](m1-go-no-go.md).
 - 2026-12-01 — After M1 review: activation condition 1 under review (lean: hand detected + fingers together); finger "together" needs hysteresis + time debounce; crop/zoom fallback dropped for v1; calibration stores MediaPipe's raw handedness label. Model pinned to hand_landmarker v1 (SHA-256 checked), downloaded to `%LOCALAPPDATA%\PuppetPresent\`.
