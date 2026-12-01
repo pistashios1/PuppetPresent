@@ -1,6 +1,6 @@
 """M1 go/no-go tool: webcam preview with the hand skeleton and puppet-pose readouts.
 
-Run:  python -m puppetpresent.preview          (q / Esc quits, r toggles recording)
+Run:  python -m puppetpresent.preview          (q / Esc quits, r starts the next guided take)
       python -m puppetpresent.preview --check  (load the model, detect on a blank frame, exit)
 """
 
@@ -27,6 +27,26 @@ MODEL_URL = (
 MODEL_PATH = Path(__file__).with_name("hand_landmarker.task")
 RECORDINGS_DIR = Path("recordings")
 WINDOW = "PuppetPresent - M1 preview"
+
+# Guided takes for the M1 protocol (docs/m1-go-no-go.md). Each is saved as recordings/<name>.jsonl.
+TAKES = [
+    ("0deg-0.5m", "point at camera, 0.5 m"),
+    ("0deg-1m", "point at camera, 1 m"),
+    ("0deg-1.5m", "point at camera, 1.5 m"),
+    ("0deg-2m", "point at camera, 2 m"),
+    ("45deg-1m", "~45 deg conductor angle, 1 m"),
+    ("45deg-1.5m", "~45 deg conductor angle, 1.5 m"),
+    ("relaxed-1m", "fingers relaxed and apart the whole take, 1 m"),
+    ("other-hand-1m", "OTHER hand, point at camera, 1 m"),
+]
+# "get ready" gives time to walk into position and is not recorded.
+PHASES = [("get ready", 6), ("closed", 4), ("open", 4), ("talk", 6)]
+PHASE_COLORS = {
+    "get ready": (0, 220, 255),
+    "closed": (80, 220, 80),
+    "open": (60, 60, 255),
+    "talk": (255, 160, 60),
+}
 
 # MediaPipe hand landmark indices
 WRIST, THUMB_TIP, MIDDLE_MCP = 0, 4, 9
@@ -93,9 +113,32 @@ def put_lines(frame: np.ndarray, lines: list[str]) -> None:
         cv2.putText(frame, text, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 1)
 
 
+def phase_at(elapsed: float) -> tuple[str, float] | None:
+    """Which take phase `elapsed` seconds falls in, and seconds left in it; None once done."""
+    for name, seconds in PHASES:
+        if elapsed < seconds:
+            return name, seconds - elapsed
+        elapsed -= seconds
+    return None
+
+
+def put_big(frame: np.ndarray, text: str, color: tuple[int, int, int]) -> None:
+    # Readable from 2 m away on a laptop screen.
+    font, scale, thick = cv2.FONT_HERSHEY_DUPLEX, 2.5, 5
+    (tw, th), _ = cv2.getTextSize(text, font, scale, thick)
+    org = ((frame.shape[1] - tw) // 2, frame.shape[0] - th - 30)
+    cv2.putText(frame, text, org, font, scale, (0, 0, 0), thick + 6)
+    cv2.putText(frame, text, org, font, scale, color, thick)
+
+
+def xyz(points, digits: int) -> list[list[float]]:
+    return [[round(p.x, digits), round(p.y, digits), round(p.z, digits)] for p in points]
+
+
 def run(camera: int, width: int, height: int, min_detection: float) -> int:
-    # DirectShow opens much faster than the default MSMF backend on most Windows webcams.
-    cap = cv2.VideoCapture(camera, cv2.CAP_DSHOW)
+    # Default backend (MSMF on Windows): DirectShow capped the dev laptop's webcam at 10 fps
+    # at 720p (YUY2 only), MSMF gives 30 fps. See docs/m1-go-no-go.md.
+    cap = cv2.VideoCapture(camera)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
     if not cap.isOpened():
@@ -104,7 +147,7 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
 
     hits: deque[bool] = deque(maxlen=60)
     fps, last_t, last_ts = 0.0, time.perf_counter(), -1
-    recording = None
+    take_idx, take_start, recording = 0, 0.0, None
 
     with make_landmarker(min_detection) as landmarker:
         while True:
@@ -132,6 +175,15 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
                 f"{fps:4.1f} fps  {w}x{h}  detected {100 * sum(hits) / len(hits):3.0f}%"
                 f" (last {len(hits)})"
             ]
+            phase = phase_at(now - take_start) if recording else None
+            if recording and phase is None:
+                recording.close()
+                print(f"Saved {recording.name}", flush=True)
+                recording, take_idx = None, min(take_idx + 1, len(TAKES))
+            row: dict = {"t_ms": last_ts, "w": w, "h": h, "hand": None}
+            if phase:
+                row["phase"] = phase[0]
+
             if found:
                 hand, world = result.hand_landmarks[0], result.hand_world_landmarks[0]
                 side = result.handedness[0][0]
@@ -152,44 +204,41 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
                     f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}"
                     f"  point {m['point_deg']:.0f} deg",
                 ]
-                if recording:
-                    recording.write(
-                        json.dumps(
-                            {
-                                "t_ms": last_ts,
-                                "hand": side.category_name,
-                                "score": round(side.score, 3),
-                                "image": [
-                                    [round(p.x, 4), round(p.y, 4), round(p.z, 4)] for p in hand
-                                ],
-                                "world": [
-                                    [round(p.x, 5), round(p.y, 5), round(p.z, 5)] for p in world
-                                ],
-                            }
-                        )
-                        + "\n"
-                    )
-            if recording:
-                lines.append(f"REC {recording.name}")
+                row.update(
+                    hand=side.category_name,
+                    score=round(side.score, 3),
+                    image=xyz(hand, 4),
+                    world=xyz(world, 5),
+                )
+
+            # Frames without a hand are recorded too, so detection rate can be measured.
+            if phase and phase[0] != "get ready":
+                recording.write(json.dumps(row) + "\n")
+
+            if phase:
+                put_big(frame, f"{phase[0].upper()}  {phase[1]:.0f}", PHASE_COLORS[phase[0]])
+            elif take_idx < len(TAKES):
+                name, how = TAKES[take_idx]
+                lines.append(f"r: take {take_idx + 1}/{len(TAKES)} {name} - {how}  (p: back)")
+            else:
+                lines.append("All takes done - q to quit (p: redo last)")
             put_lines(frame, lines)
             cv2.imshow(WINDOW, frame)
 
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27) or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
                 break
-            if key == ord("r"):
-                if recording:
-                    recording.close()
-                    print(f"Saved {recording.name}")
-                    recording = None
-                else:
-                    RECORDINGS_DIR.mkdir(exist_ok=True)
-                    path = RECORDINGS_DIR / time.strftime("%Y%m%d-%H%M%S.jsonl")
-                    recording = path.open("w", encoding="utf-8")
+            if key == ord("r") and not recording and take_idx < len(TAKES):
+                RECORDINGS_DIR.mkdir(exist_ok=True)
+                path = RECORDINGS_DIR / f"{TAKES[take_idx][0]}.jsonl"
+                recording, take_start = path.open("w", encoding="utf-8"), now
+            if key == ord("p") and not recording:
+                take_idx = max(take_idx - 1, 0)
 
     if recording:
         recording.close()
-        print(f"Saved {recording.name}")
+        print(f"Incomplete take discarded: {recording.name}", flush=True)
+        Path(recording.name).unlink()
     cap.release()
     cv2.destroyAllWindows()
     return 0

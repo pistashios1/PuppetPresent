@@ -101,3 +101,4 @@ In priority order:
 
 ## Decision log
 - 2026-12-01 — MIT license; plain `venv` + `pip` (no uv); Python 3.12; CI runs on `windows-latest`; `src/` layout.
+- 2026-12-01 — M1 go/no-go: **GO with the facing-camera (0°) pose.** 100% detection to 2 m on a 720p laptop webcam; mouth open/closed separates cleanly. Webcam capture uses the default MSMF backend (DirectShow capped it at 10 fps). The 3D "pointing" angle is unreliable — revisit the "pointed at camera" activation condition in M2. See [m1-go-no-go.md](m1-go-no-go.md).

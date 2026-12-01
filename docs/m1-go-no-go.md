@@ -5,6 +5,8 @@ at the camera in the puppet pose, and can it tell an open mouth from a closed on
 hardest angle for hand tracking (fingers hide each other, the mouth opens in the depth direction).
 This milestone answers it before any gesture code is written.
 
+**Decision (2026-12-01): GO with the facing-camera (0°) pose.** Details below.
+
 ## The tool
 
 ```powershell
@@ -16,52 +18,79 @@ First run downloads the MediaPipe hand landmarker model (~8 MB, from Google's
 `storage.googleapis.com/mediapipe-models`) next to `preview.py`. Options: `--camera 1` for another
 webcam, `--min-detection 0.3` to make detection less strict, `--check` to self-test without a camera.
 
-Keys: **q / Esc** quit, **r** start/stop recording landmarks to `recordings/<time>.jsonl`.
+Keys: **q / Esc** quit, **r** start the next guided take, **p** step back one take (to redo it).
 
 ### What the readouts mean
 
-| Readout | Meaning | What we want |
-|---|---|---|
-| `detected N%` | Share of the last 60 frames with a hand found | ≥ 90% while holding the pose |
-| `palm Npx` | Wrist → middle knuckle length on screen | Shows how small the hand gets with distance |
-| `mouth` | Thumb tip to index/middle fingertips, in palm lengths (0 = closed) | Open and closed values that never overlap |
-| `spread` | Mean gap between neighbouring fingertips, in palm lengths | Clearly lower with fingers together than relaxed |
-| `point` | Angle between the palm direction and the line to the camera (0° = straight at it) | Stable, so "pointed at camera" can be detected |
+| Readout | Meaning |
+|---|---|
+| `detected N%` | Share of the last 60 frames with a hand found |
+| `palm Npx` | Wrist → middle knuckle length on screen (shrinks with distance) |
+| `mouth` | Thumb tip to index/middle fingertips, in palm lengths (0 = closed) |
+| `spread` | Mean gap between neighbouring fingertips, in palm lengths (small = together) |
+| `point` | Palm direction vs. the line to the camera — **turned out unreliable, see findings** |
 
 `mouth`, `spread` and `point` use MediaPipe's 3D *world* landmarks (metres), so they do not shrink
-with distance and they see depth — which is where a facing-the-camera mouth opens.
+with distance.
 
-## Test protocol
+## Test protocol (guided takes)
 
-Do this once at a normal desk (laptop camera, room lighting). For each row: hold the pose ~5 s,
-then "talk" (open/close) ~5 s. Press **r** before and after each row to record it, and rename the
-file to the row name (e.g. `0deg-1m.jsonl`) — M2's tests will replay these.
+Press **r** and the tool runs one take, saved as `recordings/<take>.jsonl` (git-ignored):
+**GET READY** 6 s (walk into position, not recorded) → **CLOSED** 4 s → **OPEN** 4 s (hold wide)
+→ **TALK** 6 s. Every frame is recorded, including frames with no hand, and labelled with its
+phase. The bottom line shows the next take; the eight takes are the rows of the table below.
 
-Record what you see in the table: detection %, the mouth range closed vs open, and notes
-(skeleton jumps, fingers mislabelled, lost when the mouth opens…).
+The eight M1 takes are kept in `tests/fixtures/m1/` (landmark coordinates only, no images) so
+M2's gesture tests can replay them. To summarise takes, drop the first second of each phase (that is the person reacting to the
+prompt) and compare phases: closed vs open mouth, puppet vs relaxed fingers.
 
-### Results — 2026-__-__, camera: ________, resolution: ________, lighting: ________
+## Results — 2026-12-01
 
-| Row | Angle | Distance | Palm px | Detected % | Mouth closed | Mouth open | Spread (together) | Notes |
-|---|---|---|---|---|---|---|---|---|
-| 0deg-0.5m | 0° (straight at camera) | 0.5 m | | | | | | |
-| 0deg-1m | 0° | 1 m | | | | | | |
-| 0deg-1.5m | 0° | 1.5 m | | | | | | |
-| 0deg-2m | 0° | 2 m | | | | | | |
-| 45deg-1m | ~45° "conductor" | 1 m | | | | | | |
-| 45deg-1.5m | ~45° | 1.5 m | | | | | | |
-| relaxed-1m | fingers relaxed / apart | 1 m | | | — | — | (relaxed value) | Should NOT look "together" |
-| other-hand | other hand, 0° | 1 m | | | | | | Handedness label correct? |
+Built-in laptop webcam, 1280×720, indoor lighting. Medians per phase after a 1 s reaction trim;
+ranges in brackets are the 90th percentile for closed and the 10th percentile for open.
+Captured at 10 fps (see finding 4); 30–31 frames per phase.
 
-## Decision rule
+| Take | Palm px | Detected | Mouth closed | Mouth open | Spread (closed) |
+|---|---|---|---|---|---|
+| 0deg-0.5m | 122 | 100% | 0.18 (≤ 0.19) | 1.35 (≥ 1.31) | 0.18 |
+| 0deg-1m | 82 | 100% | 0.24 (≤ 0.27) | 1.35 (≥ 1.28) | 0.19 |
+| 0deg-1.5m | 44 | 100% | 0.18 (≤ 0.23) | 1.43 (≥ 1.41) | 0.19 |
+| 0deg-2m | 32 | 100% | 0.29 (≤ 0.34) | 1.42 (≥ 1.37) | 0.20 |
+| 45deg-1m | 116 | 100% | 0.12 (≤ 0.14) | 1.63 (≥ 1.61) | 0.17 |
+| 45deg-1.5m | 54 | 100% | 0.19 (≤ 0.29) | 1.60 (≥ 1.54) | 0.20 |
+| relaxed-1m | 99 | 100% | — | — | 0.30 (0.45 while "open") |
+| other-hand-1m | 104 | 100% | 0.14 (≤ 0.16) | 1.48 (≥ 1.43) | 0.19 |
+
+Handedness was stable within every take: the puppet hand was labelled `Left` in all 0°/45°/relaxed
+takes and the other hand `Right`.
+
+## Findings (inputs to M2)
+
+1. **Detection is not the problem.** 100% of frames in every take, out to 2 m where the palm is
+   only 32 px long. The fallback (cropping / zooming around the hand) is not needed for v1.
+2. **Mouth open/closed separates cleanly at 0°.** Closed never exceeds 0.34, open never drops below
+   1.28. Hysteresis thresholds around *open > 0.9, close < 0.5* fit every take with margin.
+3. **Finger spread works as the activation "safety", but with a thin margin when the mouth opens.**
+   Fingers together: 0.17–0.20 with the mouth closed, rising to 0.24–0.28 while it is open
+   (the fingers drift apart). Relaxed fingers: 0.30–0.45. M2 needs hysteresis here, and possibly
+   a per-user threshold from calibration (M5), or only the index–middle–ring gaps.
+4. **The webcam ran at 10 fps because of the capture backend, not the computer.** With DirectShow
+   the camera only offers uncompressed YUY2 at 720p, which caps it at 10 fps; the default MSMF
+   backend gives 30 fps at 1280×720. The preview now uses MSMF. Hand tracking costs ~19 ms/frame,
+   so ~50 fps of headroom.
+5. **The `point` angle does not work.** It read 55–82° whether the hand pointed straight at the
+   camera or at 45°: MediaPipe's world-landmark depth is too weak for this. A 2D cue looked more
+   promising — on-screen palm length ÷ knuckle width was 1.26–1.40 at 0° vs 1.60–1.68 at 45°
+   (mouth closed) — but it overlaps once the mouth opens. M2 should decide whether
+   "pointed at the camera" is needed at all, or whether *hand detected + fingers together* is
+   enough of a safety.
+
+## Decision rule (as planned)
 
 - **Go (0°):** at a usable distance (≥ 1 m), detection ≥ 90% *and* the mouth closed/open ranges do
-  not overlap. Proceed to M2 with the facing-camera pose.
-- **Fallback (45°):** 0° fails but 45° passes. Proceed to M2 with the conductor angle; update the brief.
-- **No-go:** neither passes. Try `--min-detection 0.3` and cropping around the hand before
-  rethinking the gesture.
-
-Decision: ________ (fill in, then add a line to the brief's decision log)
+  not overlap. → **Met at every distance up to 2 m.**
+- Fallback (45°): 0° fails but 45° passes. → Not needed; 45° also passes.
+- No-go: neither passes.
 
 ## Packaging smoke build
 

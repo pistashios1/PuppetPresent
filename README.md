@@ -4,7 +4,7 @@ Turn your hand into a talking puppet — and the puppet into a mouse.
 
 PuppetPresent is a Windows desktop app that tracks a bare hand held in a "talking puppet" shape through your webcam and uses it to drive the cursor: move the puppet to move the pointer, open its mouth to click, flick to change slides. Built for presenting from a relaxed, stepped-back position.
 
-> **Status:** early development (M1 — go/no-go hand-tracking test). Nothing usable yet.
+> **Status:** early development. M1 hand-tracking test passed (go); next is M2, the gesture engine. Nothing usable yet.
 
 Try the hand-tracking preview: `python -m puppetpresent.preview` (see [M1 go/no-go](docs/m1-go-no-go.md)).
 
