@@ -263,7 +263,7 @@ def run(
                 )
                 lines += [
                     f"{side_name} hand ({side.score:.2f})  palm {palm_px:.0f}px",
-                    f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}",
+                    f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}  upright {m['upright']:.0f}",
                 ]
                 row.update(
                     hand=side_name,
@@ -310,7 +310,7 @@ def run(
                 ("ACTIVE" if out.active else "idle") + ("  PRESSED" if out.pressed else "")
             )
             if out.rejected:
-                lines.append("TRACKING POOR - raise the hand / turn it side-on")
+                lines.append("TRACKING POOR / HAND FLAT - hold the puppet upright")
             if pointer:
                 state = pointer.update(out, last_ts)
                 lines.append(

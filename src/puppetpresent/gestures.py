@@ -23,16 +23,20 @@ Point = tuple[float, float, float]
 def pose_metrics(pts: list[Point]) -> dict[str, float]:
     """Puppet-pose numbers from 21 world landmarks (metres), scale-free in palm lengths.
 
-    mouth:  thumb tip to the index/middle fingertips (0 = closed)
-    spread: mean gap between neighbouring fingertips (small = fingers together)
+    mouth:   thumb tip to the index/middle fingertips (0 = closed)
+    spread:  mean gap between neighbouring fingertips (small = fingers together)
+    upright: degrees the wrist->middle knuckle line rises above the camera's horizontal
+             (puppet ~40-90, hand lying flat on a mouse or desk ~0); world y points down
     """
     palm = math.dist(pts[WRIST], pts[MIDDLE_MCP])
     jaw = tuple((a + b) / 2 for a, b in zip(pts[INDEX_TIP], pts[MIDDLE_TIP], strict=True))
     tips = [pts[i] for i in (INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)]
     gaps = [math.dist(a, b) for a, b in zip(tips, tips[1:], strict=False)]
+    rise = (pts[WRIST][1] - pts[MIDDLE_MCP][1]) / palm
     return {
         "mouth": math.dist(pts[THUMB_TIP], jaw) / palm,
         "spread": sum(gaps) / len(gaps) / palm,
+        "upright": math.degrees(math.asin(max(-1.0, min(1.0, rise)))),
     }
 
 
@@ -132,6 +136,11 @@ class Params:
     # which M4 needs for scrolling.
     min_score: float = 0.85
     max_mouth: float = 2.0  # no real puppet opens this wide (M1 max ~1.7)
+    # A hand lying flat (on the real mouse, relaxed on the desk, tilted far down) isn't a puppet,
+    # though with fingers together and the thumb off to the side it can read as an open one and
+    # hold the button down (M3 review). Every puppet take stays >= 34 deg; hands on the mouse,
+    # relaxed low or glitching read ~0. 25 starts cutting into a real drag (16-25 deg briefly).
+    min_upright: float = 20.0
 
 
 @dataclass
@@ -157,7 +166,11 @@ class GestureEngine:
         self._fy = OneEuroFilter(self.p.min_cutoff, self.p.beta)
 
     def trustworthy(self, score: float, m: dict[str, float]) -> bool:
-        return score >= self.p.min_score and m["mouth"] <= self.p.max_mouth
+        return (
+            score >= self.p.min_score
+            and m["mouth"] <= self.p.max_mouth
+            and m["upright"] >= self.p.min_upright
+        )
 
     def update(
         self,

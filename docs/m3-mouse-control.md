@@ -110,6 +110,24 @@ check, "fingertips toward the camera", was dropped: it caught no extra glitches 
 puppet tilted up, which M4 needs for scrolling. Signals that did **not** separate glitches:
 finger straightness, finger reach, wrist height.
 
+**Hand lying flat (added after review): upright < 20°.** Reaching for the real mouse mid-drag
+kept the button held: on the mouse the fingers lie together and the thumb sits off to the side,
+which reads like an open puppet. A "leave the map box" rule was planned, but the review takes
+showed the wrist never leaves the box (the box was lowered so the hand can rest — exactly where
+the mouse is). What does differ is how upright the hand is: the angle of the wrist → middle
+knuckle line above the camera's horizontal (`upright` in the preview readout).
+
+| Takes | Lowest upright |
+| --- | --- |
+| Every puppet take (M1, M3, drag and tilt-right takes) | 34° (5th percentile ≥ 37°) |
+| Hand on the real mouse, relaxed low, knuckle glitches, tilted far down | ~0° (often below) |
+
+20° switches off in every reach take (≈0.3 s after the hand goes down) and changes no puppet
+take; 25° starts cutting into a real drag. Bonus: a relaxed hand now switches off in 0.3 s
+(relax retake: on 21% of the relaxed part, was 70%), and the knuckle glitch takes read flat too.
+Tilting the puppet far down (thumb hidden) also counts as flat now, so M4's tilt-down scroll must
+stay above 20°. "Upright" is relative to the camera, so a strongly tilted laptop lid shifts it.
+
 ## Manual checklist — 2026-12-01
 
 Dev laptop webcam, 2560×1440 primary + 1920 px secondary, right hand.
@@ -154,3 +172,9 @@ everything worked except tilting the puppet up, which flickered in and out (fine
    (or where it rests during enrollment), so nobody has to reach for a fixed area and left hands
    work without `--map-x`.
 8. Breakout, box and smoothing were tuned at 1 m on one laptop; retune with other cameras.
+9. **Tilting a closed puppet to the right reads half-open** (mouth 0.4–0.95 in the review take).
+   Above 0.9 it presses by itself (once in that take); 0.5–0.9 freezes the cursor (sticky click
+   thinks the mouth is starting to open). Idea: a higher open threshold, or calibrate per user.
+10. **Tilting outward from the body** drops confidence below 0.85 (gate rejects; a drag ends).
+11. **Tracking can switch on outside the map box** (wrist at y 0.80 in one take), cursor pinned
+    to the screen edge. Idea: only switch on within reach of the box.

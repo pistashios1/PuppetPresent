@@ -31,6 +31,13 @@ def test_open_mouth_is_measured_in_palm_lengths():
     assert pose_metrics(puppet(mouth_open=0.05))["mouth"] == pytest.approx(0.5)
 
 
+def test_upright_is_the_palm_angle_above_horizontal():
+    assert pose_metrics(puppet(0.0))["upright"] == pytest.approx(0.0)  # pointing at the camera
+    pts = puppet(0.0)
+    pts[MIDDLE_MCP] = (0.0, -0.1, 0.0)  # knuckles straight above the wrist (world y is down)
+    assert pose_metrics(pts)["upright"] == pytest.approx(90.0)
+
+
 def test_spread_fingers():
     pts = puppet(0.0)
     pts[PINKY_TIP] = (0.03, 0.0, -0.2)  # pinky 3 cm from ring, others together

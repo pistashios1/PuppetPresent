@@ -10,7 +10,7 @@ from puppetpresent.pointer import ClickStabilizer, Pointer, map_to_screen
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TAKES = sorted(FIXTURES.glob("m1/*.jsonl")) + sorted(FIXTURES.glob("m3/*.jsonl"))
-PUPPET_TAKES = [p for p in TAKES if not p.stem.startswith(("relax", "spread"))]
+PUPPET_TAKES = [p for p in TAKES if not p.stem.startswith(("relax", "spread", "reach"))]
 MON = Rect(0, 0, 2560, 1440)
 P = Params()
 

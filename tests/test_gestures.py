@@ -1,4 +1,5 @@
 import json
+import math
 import random
 import statistics
 from pathlib import Path
@@ -64,14 +65,17 @@ def test_one_euro_follows_fast_motion_with_little_lag():
 # --- Engine on synthetic hands -----------------------------------------------------------------
 
 
-def hand(mouth: float = 0.0, spread: float = 0.0):
-    """World landmarks: 0.1 m palm; fingertips `spread` apart, thumb `mouth` below (palm units)."""
+def hand(mouth: float = 0.0, spread: float = 0.0, upright: float = 50.0):
+    """World landmarks: 0.1 m palm; fingertips `spread` apart, thumb `mouth` below (palm units).
+
+    Built pointing at the camera (-z), then raised `upright` degrees (world y points down)."""
     pts = [(0.0, 0.0, 0.0)] * 21
     pts[MIDDLE_MCP] = (0.0, 0.0, -0.1)
     for i, tip in enumerate((INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)):
         pts[tip] = (i * spread * 0.1, 0.0, -0.2)
     pts[THUMB_TIP] = (0.0, mouth * 0.1, -0.2)
-    return pts
+    c, s = math.cos(math.radians(upright)), math.sin(math.radians(upright))
+    return [(x, y * c + z * s, -y * s + z * c) for x, y, z in pts]
 
 
 IMAGE = [(0.5, 0.5, 0.0)] * 21
@@ -170,13 +174,13 @@ def run_scored(engine, frames, start=0, step=33):
 
 def tilted_up():
     """The same puppet pointing at the ceiling: palm and fingers along -y, not toward the camera."""
-    return [(x, z, -y) for x, y, z in hand()]
+    return hand(upright=90)
 
 
 @pytest.mark.parametrize(
     "bad",
-    [(hand(), 0.6), (hand(mouth=3.0), 1.0)],
-    ids=["low confidence", "impossible mouth"],
+    [(hand(), 0.6), (hand(mouth=3.0), 1.0), (hand(upright=5), 1.0)],
+    ids=["low confidence", "impossible mouth", "hand lying flat"],
 )
 def test_untrustworthy_frames_are_rejected_and_cannot_activate(bad):
     events, out = run_scored(GestureEngine(), [bad] * 20)
@@ -198,21 +202,42 @@ def test_glitch_during_a_drag_releases_and_switches_off():
     assert events == ["release", "deactivate"] and not out.pressed
 
 
+def test_reaching_for_the_real_mouse_mid_drag_releases():
+    """M3 review take: drag with the puppet, then the hand goes down onto the real mouse. Lying
+    there with the fingers together and the thumb on the mouse's side it read as an open puppet
+    and held the button down; the wrist stayed inside the map box, so only "flat" catches it."""
+    e, rows = GestureEngine(), []
+    for line in (FIXTURES.parent / "m3" / "reach-for-mouse.jsonl").read_text("utf-8").splitlines():
+        r = json.loads(line)
+        world, image = (r["world"], r["image"]) if r["hand"] else (None, None)
+        rows.append((r["t_ms"], e.update(world, image, r["t_ms"], r.get("score", 1.0))))
+    t0 = rows[0][0]
+    drag = [o for t, o in rows if 1000 <= t - t0 <= 5000]  # puppet dragging, before the reach
+    assert all(o.pressed and not o.rejected for o in drag)
+    assert not rows[-1][1].pressed and not rows[-1][1].active  # on the mouse at the end
+    assert any(ev == "deactivate" for t, o in rows if t - t0 < 7000 for ev in o.events)
+
+
 def test_relaxing_switches_off_and_the_puppet_part_is_never_rejected():
-    """M3 retake: puppet (CLOSED/OPEN, hand lowered a little) then relaxed fingers (TALK)."""
+    """M3 retake: puppet with the hand lowered a little (first 5 s), then the hand relaxes down.
+
+    The phase labels are M1 prompts: the mouth never opens here (<= 0.52), and from 5.2 s the
+    hand lies flat (upright ~0), i.e. it is already relaxing during "open"."""
     e, rows = GestureEngine(), []
     for line in (FIXTURES.parent / "m3" / "relax-low.jsonl").read_text("utf-8").splitlines():
         r = json.loads(line)
         out = e.update(r["world"], r["image"], r["t_ms"], r.get("score", 1.0))
-        rows.append((r["phase"], out))
-    puppet = [o for ph, o in rows if ph in ("closed", "open")]
-    talk = [o for ph, o in rows if ph == "talk"]
+        rows.append((r["t_ms"], out))
+    t0 = rows[0][0]
+    puppet = [o for t, o in rows if t - t0 < 5000]
+    relaxed = [o for t, o in rows if t - t0 >= 5200]
     assert not any(o.rejected for o in puppet)
     assert all(o.active for o in puppet[10:])  # on after the first few frames, never dropped
-    assert not talk[-1].active
-    # Relaxed fingers first read like a puppet (spread 0.13-0.16), so this can't reach 0;
-    # 0.28 brought it from 75% to 56%. Guard against regressions.
-    assert sum(o.active for o in talk) / len(talk) <= 0.6
+    assert not relaxed[-1].active
+    # Relaxed fingers first read like a puppet (spread 0.13-0.16): spread alone kept the hand on
+    # 70% of this part; the flat-hand gate switches it off at 5.5 s, so 21% (two short
+    # re-activations while the hand passes upright). Guard against regressions.
+    assert sum(o.active for o in relaxed) / len(relaxed) <= 0.3
 
 
 def test_opening_the_mouth_does_not_cancel_the_press():
