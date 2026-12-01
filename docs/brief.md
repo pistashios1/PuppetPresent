@@ -14,11 +14,9 @@ A Windows desktop app that turns a bare hand making a "talking puppet" shape int
 ## 2. Core interaction model
 
 ### Activation (the "safety")
-Tracking is active only when **both** are true:
-1. A hand is pointed at the camera in puppet fashion (fingers extended outward from the palm) — **under review for M2:** M1 found no reliable way to measure "pointed at the camera" (finding 5 in [m1-go-no-go.md](m1-go-no-go.md)). Current lean: *hand detected + fingers together* is the whole condition.
-2. Index–pinky (the top 4 fingers) are held tightly together — finger spread overlaps between puppet and relaxed poses frame by frame (M1 finding 3), so this needs hysteresis plus a time debounce (e.g. ~150 ms to turn on, ~200 ms to turn off).
+*Decided in M2 — see [m2-gesture-engine.md](m2-gesture-engine.md).* Tracking turns on when a hand is detected with index–pinky (the top 4 fingers) held together for 150 ms **and the mouth closed**, so activating never clicks. "Pointed at the camera" was dropped: M1 found no reliable way to measure it (finding 5 in [m1-go-no-go.md](m1-go-no-go.md)).
 
-If either condition is lost → cursor freezes and any held button is released. Relaxing the four fingers is the universal "stop".
+It turns off when the fingers are spread apart for 300 ms or the hand is lost for 300 ms → cursor freezes and any held button is released. **Spreading the four fingers is the universal "stop"** — merely loosening them reads too close to the puppet pose (finger spread overlaps frame by frame, M1 finding 3), which is why activation uses hysteresis plus hold times.
 
 ### Gestures (v1)
 | Gesture | Action |
@@ -98,9 +96,11 @@ In priority order:
 - UI toolkit comparison and final layout (video-call style with collapsible settings)
 - Whether, and how, to include the per-user ML classifier
 - Realistic working distance and camera requirements — M1: at least 2 m on a 720p laptop webcam at 30 fps
-- Is "pointed at the camera" needed for activation, or is hand detected + fingers together enough? (M2)
+- ~~Is "pointed at the camera" needed for activation?~~ No — dropped in M2.
+- Do drags survive wide mouth openings, and do clicks drift? Check in M3 (see "Watch in M3" in [m2-gesture-engine.md](m2-gesture-engine.md)).
 
 ## Decision log
 - 2026-12-01 — MIT license; plain `venv` + `pip` (no uv); Python 3.12; CI runs on `windows-latest`; `src/` layout.
 - 2026-12-01 — M1 go/no-go: **GO with the facing-camera (0°) pose.** 100% detection to 2 m on a 720p laptop webcam; mouth open/closed separates cleanly. Webcam capture uses the default MSMF backend (DirectShow capped it at 10 fps). The 3D "pointing" angle is unreliable — revisit the "pointed at camera" activation condition in M2. See [m1-go-no-go.md](m1-go-no-go.md).
 - 2026-12-01 — After M1 review: activation condition 1 under review (lean: hand detected + fingers together); finger "together" needs hysteresis + time debounce; crop/zoom fallback dropped for v1; calibration stores MediaPipe's raw handedness label. Model pinned to hand_landmarker v1 (SHA-256 checked), downloaded to `%LOCALAPPDATA%\PuppetPresent\`.
+- 2026-12-01 — M2 gesture engine: activation = hand + fingers together (< 0.24 for 150 ms) + mouth closed; off = spread > 0.32 for 300 ms or hand lost 300 ms; stop gesture is *spread* (not relax) the fingers; mouth open > 0.9 / closed < 0.5; cursor = wrist + knuckles, One Euro filtered. "Pointed at the camera" dropped. Double-click left to Windows.
