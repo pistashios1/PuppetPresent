@@ -27,6 +27,7 @@ MODEL_URL = (
 MODEL_PATH = Path(__file__).with_name("hand_landmarker.task")
 RECORDINGS_DIR = Path("recordings")
 WINDOW = "PuppetPresent - M1 preview"
+SWAP_HAND = {"Left": "Right", "Right": "Left"}
 
 # Guided takes for the M1 protocol (docs/m1-go-no-go.md). Each is saved as recordings/<name>.jsonl.
 TAKES = [
@@ -155,7 +156,7 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
             if not ok:
                 print("Camera stopped delivering frames.", file=sys.stderr)
                 break
-            # Mirror first: MediaPipe's handedness labels assume a selfie (mirrored) image.
+            # Mirror for a natural selfie view (and touchscreen-style cursor mapping later).
             frame = cv2.flip(frame, 1)
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             # detect_for_video needs strictly increasing timestamps.
@@ -187,6 +188,9 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
             if found:
                 hand, world = result.hand_landmarks[0], result.hand_world_landmarks[0]
                 side = result.handedness[0][0]
+                # On our mirrored frames MediaPipe 1.x reports the opposite hand (M1: a right
+                # hand came back "Left" in every frame), so flip it to the person's real hand.
+                side_name = SWAP_HAND[side.category_name]
                 drawing_utils.draw_landmarks(
                     frame,
                     hand,
@@ -200,12 +204,12 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
                     (hand[MIDDLE_MCP].x * w, hand[MIDDLE_MCP].y * h),
                 )
                 lines += [
-                    f"{side.category_name} hand ({side.score:.2f})  palm {palm_px:.0f}px",
+                    f"{side_name} hand ({side.score:.2f})  palm {palm_px:.0f}px",
                     f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}"
                     f"  point {m['point_deg']:.0f} deg",
                 ]
                 row.update(
-                    hand=side.category_name,
+                    hand=side_name,
                     score=round(side.score, 3),
                     image=xyz(hand, 4),
                     world=xyz(world, 5),

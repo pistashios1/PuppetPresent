@@ -61,8 +61,9 @@ Captured at 10 fps (see finding 4); 30–31 frames per phase.
 | relaxed-1m | 99 | 100% | — | — | 0.30 (0.45 while "open") |
 | other-hand-1m | 104 | 100% | 0.14 (≤ 0.16) | 1.48 (≥ 1.43) | 0.19 |
 
-Handedness was stable within every take: the puppet hand was labelled `Left` in all 0°/45°/relaxed
-takes and the other hand `Right`.
+Handedness was stable within every take, but **reversed**: the puppet hand (the tester's right)
+came back `Left` in every frame and the other hand `Right` (see finding 6). The fixtures in
+`tests/fixtures/m1/` have been corrected to the real hand (`Right` for the puppet takes).
 
 ## Findings (inputs to M2)
 
@@ -84,6 +85,10 @@ takes and the other hand `Right`.
    (mouth closed) — but it overlaps once the mouth opens. M2 should decide whether
    "pointed at the camera" is needed at all, or whether *hand detected + fingers together* is
    enough of a safety.
+6. **MediaPipe's handedness label is flipped on our mirrored frames.** The preview mirrors each
+   frame before detection (selfie view), and MediaPipe 1.x then names the opposite hand —
+   100% consistently, so it is a convention mismatch, not noise. The preview now swaps the label
+   so it names the person's real hand; calibration (M5) can rely on it.
 
 ## Decision rule (as planned)
 
