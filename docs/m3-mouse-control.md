@@ -30,8 +30,17 @@ where it was ~100 ms earlier, and:
 - **while pressed** it stays frozen until the hand moves past the **breakout radius** — then it
   follows again: that's a drag;
 - **after release** it stays frozen for the Windows double-click time (500 ms here) so a second
-  click lands on the same pixel;
+  click lands on the same pixel, **unless the hand moves on**: more than `release_move` = 0.012
+  of the frame width from where it released (132 px at `--gain 1.5`) follows right away. Every
+  double-click in the recordings moved at most 0.011 before its second press;
 - **a false start** (mouth closes without a press) unfreezes.
+
+Whenever a freeze ends (after a click, or when a drag breaks out) the cursor **glides** to the
+hand over `glide_ms` = 120 ms (ease-out) instead of jumping there in one frame. Added after the
+review: at `--gain 1.5` drag starts jumped 200–600 px (up to 1700 px on fast moves) and the
+cursor visibly blinked into place; now the biggest one-frame step out of a freeze in the
+recordings is 200 px, about what the hand itself moves in a frame on a fast drag. All 22
+double-clicks in the replays still land on the same pixel.
 
 ### Safety
 
@@ -163,8 +172,9 @@ everything worked except tilting the puppet up, which flickered in and out (fine
    make normal drops sluggish; revisit if it bites in practice.
 3. **A drop followed by a re-press grabs what's under the cursor.** Idea: after an unplanned
    switch-off, require the mouth closed for a moment before the next press.
-4. **Drags start with a jump**: the cursor stays frozen until the 132 px breakout, then jumps to
-   the hand. Short text selections (a few characters) aren't possible yet.
+4. **Drags start late**: the cursor stays frozen until the breakout (132 px at gain 1, 197 px at
+   gain 1.5), then glides to the hand. Short text selections (a few characters) aren't possible
+   yet.
 5. **Spread palm vs open puppet while dragging** can be indistinguishable (see "Activation
    changes"); needs per-user calibration (M5).
 6. **Primary monitor only**; the box is tuned for a right hand.

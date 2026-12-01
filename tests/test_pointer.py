@@ -96,6 +96,40 @@ def test_double_click_window_expires():
     assert feed(s, 1000, [((310, 300), False, False)]) == [(310, 300)]
 
 
+def smooth_stab():
+    return ClickStabilizer(
+        BREAKOUT, lookback_ms=100, history_ms=250, dbl_ms=500, release_px=40, glide_ms=120
+    )
+
+
+def test_moving_on_after_a_click_follows_without_waiting_for_the_window():
+    s = smooth_stab()
+    feed(s, 0, [((300, 300), False, False)] * 10)
+    feed(s, 330, [((300, 300), True, True), ((300, 300), False, False)])  # click, released
+    feed(s, 396, [((330, 300), False, False)])  # 30 px: could still be a double-click
+    assert s.state == "frozen"
+    feed(s, 429, [((360, 300), False, False)])  # 60 px from the release, 66 ms after it
+    assert s.state == "follow"
+
+
+def test_a_double_click_with_small_drift_still_hits_the_same_pixel():
+    s = smooth_stab()
+    feed(s, 0, [((300, 300), False, False)] * 10)
+    first = feed(s, 330, [((300, 300), True, True), ((310, 300), False, False)])
+    second = feed(s, 396, [((330, 310), False, False), ((335, 305), True, True)])
+    assert set(first + second) == {(300, 300)}
+
+
+def test_leaving_a_freeze_glides_to_the_hand_instead_of_jumping():
+    s = smooth_stab()
+    feed(s, 0, [((500, 500), False, False)] * 10)
+    feed(s, 330, [((500, 500), True, True)])
+    out = feed(s, 363, [((900, 500), True, True)] * 6)  # breakout: a drag starts
+    xs = [x for x, _ in out]
+    assert s.state == "drag" and xs[0] == 500 and xs[-1] == 900  # starts held, ends on the hand
+    assert xs == sorted(xs) and all(500 < x < 900 for x in xs[1:4])  # in between, no jump
+
+
 # --- Pointer ---------------------------------------------------------------------------------
 
 

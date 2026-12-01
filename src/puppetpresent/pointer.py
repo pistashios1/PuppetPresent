@@ -33,11 +33,25 @@ def map_to_screen(
 
 
 class ClickStabilizer:
-    """States: follow (cursor tracks the hand), frozen (held at the anchor), drag."""
+    """States: follow (cursor tracks the hand), frozen (held at the anchor), drag.
 
-    def __init__(self, breakout_px: float, lookback_ms: float, history_ms: float, dbl_ms: float):
+    After a release the freeze also ends once the hand moves release_px from where it released
+    (a double-click keeps the hand still). Leaving a freeze glides to the hand over glide_ms
+    instead of jumping. Both are off by default (None / 0); Pointer turns them on.
+    """
+
+    def __init__(
+        self,
+        breakout_px: float,
+        lookback_ms: float,
+        history_ms: float,
+        dbl_ms: float,
+        release_px: float | None = None,
+        glide_ms: float = 0,
+    ):
         self.breakout_px, self.lookback_ms = breakout_px, lookback_ms
         self.history_ms, self.dbl_ms = history_ms, dbl_ms
+        self.release_px, self.glide_ms = release_px, glide_ms
         self.reset()
 
     def reset(self) -> None:
@@ -46,6 +60,8 @@ class ClickStabilizer:
         self._history: deque[tuple[float, tuple[int, int]]] = deque()
         self._was_pressed = False
         self._released_at: float | None = None
+        self._released_pos: tuple[int, int] | None = None
+        self._glide: tuple[float, tuple[int, int]] | None = None  # (start time, from)
 
     def _before(self, t: float) -> tuple[int, int]:
         """Latest position at least lookback_ms old (or the oldest we have)."""
@@ -63,9 +79,10 @@ class ClickStabilizer:
         while self._history[0][0] < t - self.history_ms:
             self._history.popleft()
         released_now, self._was_pressed = self._was_pressed and not pressed, pressed
+        was_frozen = self.state == "frozen"
 
         if self.state == "follow" and (opening or pressed):
-            self.state, self.anchor = "frozen", self._before(t)
+            self.state, self.anchor, self._glide = "frozen", self._before(t), None
         elif self.state == "frozen":
             far = math.dist(pos, self.anchor) > self.breakout_px
             if pressed:
@@ -73,17 +90,45 @@ class ClickStabilizer:
                     self.state = "drag"
             else:
                 if released_now:
-                    self._released_at = t
+                    self._released_at, self._released_pos = t, pos
                 in_double_click = self._released_at is not None and (
                     t - self._released_at < self.dbl_ms
                 )
-                # Breakout, a false start (mouth closed without a press), or the double-click
-                # window ran out. Opening again inside the window keeps the same pixel.
-                if far or not (opening or in_double_click):
-                    self.state, self.anchor, self._released_at = "follow", None, None
+                moved_on = (
+                    self.release_px is not None
+                    and self._released_pos is not None
+                    and not opening
+                    and math.dist(pos, self._released_pos) > self.release_px
+                )
+                # Breakout, moving on after a click, a false start (mouth closed without a
+                # press), or the double-click window ran out. Opening again inside the window
+                # keeps the same pixel.
+                if far or moved_on or not (opening or in_double_click):
+                    self.state = "follow"
+                    self._released_at = self._released_pos = None
         elif self.state == "drag" and not pressed:
             self.state = "follow"
-        return self.anchor if self.state == "frozen" else pos
+
+        if self.state == "frozen":
+            return self.anchor
+        if was_frozen:  # the freeze just ended (follow or drag): glide from where it held
+            if self.glide_ms > 0:
+                self._glide = (t, self.anchor)
+            if self.state == "follow":
+                self.anchor = None
+        return self._glided(t, pos)
+
+    def _glided(self, t: float, pos: tuple[int, int]) -> tuple[int, int]:
+        """Ease from where the freeze held the cursor to the (moving) hand, no jump."""
+        if self._glide is None:
+            return pos
+        k = (t - self._glide[0]) / self.glide_ms
+        if k >= 1:
+            self._glide = None
+            return pos
+        k = 1 - (1 - k) ** 2  # ease-out: quick start, gentle landing
+        (x0, y0) = self._glide[1]
+        return round(x0 + (pos[0] - x0) * k), round(y0 + (pos[1] - y0) * k)
 
 
 class Pointer:
@@ -91,11 +136,14 @@ class Pointer:
 
     def __init__(self, mouse: MouseBackend, monitor: Rect, params: Params, dbl_ms: float):
         self.mouse, self.monitor, self.p = mouse, monitor, params
+        px_per_frame = monitor.width / (params.map_x[1] - params.map_x[0])  # frame width -> px
         self.stab = ClickStabilizer(
-            params.breakout * monitor.width / (params.map_x[1] - params.map_x[0]),
+            params.breakout * px_per_frame,
             params.lookback_ms,
             params.history_ms,
             dbl_ms,
+            params.release_move * px_per_frame,
+            params.glide_ms,
         )
         self.paused = False
         self._last: tuple[int, int] | None = None
