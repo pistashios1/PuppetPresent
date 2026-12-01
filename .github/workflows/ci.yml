@@ -20,7 +20,7 @@ jobs:
     # Windows-only app (Win32 SendInput later), so test where it will run.
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
@@ -42,7 +42,7 @@ jobs:
     # Catches PyInstaller + MediaPipe breakage early (a known risk in the brief).
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v5
         with:
