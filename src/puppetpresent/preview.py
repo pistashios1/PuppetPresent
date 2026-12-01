@@ -21,6 +21,8 @@ import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 from mediapipe.tasks.python.vision import drawing_styles, drawing_utils
 
+from puppetpresent.gestures import MIDDLE_MCP, WRIST, GestureEngine, pose_metrics
+
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/"
     "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
@@ -57,32 +59,6 @@ PHASE_COLORS = {
     "open": (60, 60, 255),
     "talk": (255, 160, 60),
 }
-
-# MediaPipe hand landmark indices
-WRIST, THUMB_TIP, MIDDLE_MCP = 0, 4, 9
-INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP = 8, 12, 16, 20
-
-
-def pose_metrics(pts: list[tuple[float, float, float]]) -> dict[str, float]:
-    """Puppet-pose numbers from 21 world landmarks (metres, camera-aligned axes).
-
-    mouth:     thumb tip to the index/middle fingertips, in palm lengths (0 = closed)
-    spread:    mean gap between neighbouring fingertips, in palm lengths (small = together)
-    point_deg: angle between the wrist->middle-knuckle direction and the line to the camera
-               (0 = pointing straight at the camera, 90 = sideways)
-    """
-    palm = math.dist(pts[WRIST], pts[MIDDLE_MCP])
-    jaw = tuple((a + b) / 2 for a, b in zip(pts[INDEX_TIP], pts[MIDDLE_TIP], strict=True))
-    tips = [pts[i] for i in (INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)]
-    gaps = [math.dist(a, b) for a, b in zip(tips, tips[1:], strict=False)]
-    # MediaPipe z is smaller when closer to the camera, so "towards camera" is -z.
-    dz = pts[MIDDLE_MCP][2] - pts[WRIST][2]
-    cos_to_camera = max(-1.0, min(1.0, -dz / palm))
-    return {
-        "mouth": math.dist(pts[THUMB_TIP], jaw) / palm,
-        "spread": sum(gaps) / len(gaps) / palm,
-        "point_deg": math.degrees(math.acos(cos_to_camera)),
-    }
 
 
 def download_model(dest: Path) -> None:
@@ -181,6 +157,7 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
     hits: deque[bool] = deque(maxlen=60)
     fps, last_t, last_ts = 0.0, time.perf_counter(), -1
     take_idx, take_start, recording = 0, 0.0, None
+    engine = GestureEngine()
 
     with make_landmarker(min_detection) as landmarker:
         while True:
@@ -217,6 +194,7 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
             if phase:
                 row["phase"] = phase[0]
 
+            world_pts = image_pts = None
             if found:
                 hand, world = result.hand_landmarks[0], result.hand_world_landmarks[0]
                 side = result.handedness[0][0]
@@ -230,15 +208,16 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
                     drawing_styles.get_default_hand_landmarks_style(),
                     drawing_styles.get_default_hand_connections_style(),
                 )
-                m = pose_metrics([(p.x, p.y, p.z) for p in world])
+                world_pts = [(p.x, p.y, p.z) for p in world]
+                image_pts = [(p.x, p.y, p.z) for p in hand]
+                m = pose_metrics(world_pts)
                 palm_px = math.dist(
                     (hand[WRIST].x * w, hand[WRIST].y * h),
                     (hand[MIDDLE_MCP].x * w, hand[MIDDLE_MCP].y * h),
                 )
                 lines += [
                     f"{side_name} hand ({side.score:.2f})  palm {palm_px:.0f}px",
-                    f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}"
-                    f"  point {m['point_deg']:.0f} deg",
+                    f"mouth {m['mouth']:.2f}  spread {m['spread']:.2f}",
                 ]
                 row.update(
                     hand=side_name,
@@ -250,6 +229,20 @@ def run(camera: int, width: int, height: int, min_detection: float) -> int:
             # Frames without a hand are recorded too, so detection rate can be measured.
             if phase and phase[0] != "get ready":
                 recording.write(json.dumps(row) + "\n")
+
+            out = engine.update(world_pts, image_pts, last_ts)
+            for event in out.events:
+                print(f"{last_ts} {event}", flush=True)
+            if out.active:
+                cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (80, 220, 80), 8)
+            if out.cursor:
+                dot = (round(out.cursor[0] * w), round(out.cursor[1] * h))
+                if out.pressed:
+                    cv2.circle(frame, dot, 16, (60, 60, 255), -1)
+                cv2.circle(frame, dot, 16, (255, 255, 255), 3)
+            lines.append(
+                ("ACTIVE" if out.active else "idle") + ("  PRESSED" if out.pressed else "")
+            )
 
             if phase:
                 put_big(frame, f"{phase[0].upper()}  {phase[1]:.0f}", PHASE_COLORS[phase[0]])

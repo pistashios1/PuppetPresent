@@ -28,9 +28,9 @@ Keys: **q / Esc** quit, **r** start the next guided take, **p** step back one ta
 | `palm Npx` | Wrist → middle knuckle length on screen (shrinks with distance) |
 | `mouth` | Thumb tip to index/middle fingertips, in palm lengths (0 = closed) |
 | `spread` | Mean gap between neighbouring fingertips, in palm lengths (small = together) |
-| `point` | Palm direction vs. the line to the camera — **turned out unreliable, see findings** |
+| `point` | Palm direction vs. the line to the camera — **turned out unreliable (finding 5); removed in M2** |
 
-`mouth`, `spread` and `point` use MediaPipe's 3D *world* landmarks (metres), so they do not shrink
+`mouth` and `spread` (and `point`, while it existed) use MediaPipe's 3D *world* landmarks (metres), so they do not shrink
 with distance.
 
 ## Test protocol (guided takes)

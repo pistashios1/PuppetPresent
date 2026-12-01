@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from puppetpresent.preview import pose_metrics
+from puppetpresent.gestures import pose_metrics
 
 FIXTURES = Path(__file__).parent / "fixtures" / "m1"
 TAKES = sorted(FIXTURES.glob("*.jsonl"))

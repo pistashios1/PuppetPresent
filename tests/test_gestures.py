@@ -1,0 +1,156 @@
+import json
+import random
+import statistics
+from pathlib import Path
+
+import pytest
+
+from puppetpresent.gestures import (
+    INDEX_TIP,
+    MIDDLE_MCP,
+    MIDDLE_TIP,
+    PINKY_TIP,
+    RING_TIP,
+    THUMB_TIP,
+    GestureEngine,
+    Latch,
+    OneEuroFilter,
+)
+
+FIXTURES = Path(__file__).parent / "fixtures" / "m1"
+PUPPET_TAKES = sorted(p for p in FIXTURES.glob("*.jsonl") if p.stem != "relaxed-1m")
+
+
+# --- Latch -------------------------------------------------------------------------------------
+
+
+def test_latch_needs_condition_held_for_the_whole_hold_time():
+    latch = Latch(on_ms=150, off_ms=300)
+    assert not latch.update(True, False, 0)
+    assert not latch.update(True, False, 100)
+    assert latch.update(True, False, 150)
+    assert latch.update(False, True, 200)  # off needs 300 ms
+    assert latch.update(False, False, 250)  # interrupted: the off timer restarts
+    assert latch.update(False, True, 300)
+    assert latch.update(False, True, 599)
+    assert not latch.update(False, True, 600)
+
+
+def test_latch_hysteresis_holds_state_between_thresholds():
+    latch = Latch()
+    assert latch.update(True, False, 0)
+    assert latch.update(False, False, 1)  # neither condition: keep state
+    assert not latch.update(False, True, 2)
+
+
+# --- One Euro filter ---------------------------------------------------------------------------
+
+
+def test_one_euro_reduces_jitter_when_still():
+    rng = random.Random(0)
+    f = OneEuroFilter(min_cutoff=1.0, beta=10.0)
+    raw = [0.5 + rng.gauss(0, 0.005) for _ in range(90)]
+    out = [f(x, i / 30) for i, x in enumerate(raw)]
+    assert statistics.stdev(out[30:]) < statistics.stdev(raw[30:]) / 3
+
+
+def test_one_euro_follows_fast_motion_with_little_lag():
+    f = OneEuroFilter(min_cutoff=1.0, beta=10.0)
+    for i in range(30):  # sweep across the frame in one second
+        out = f(i / 30, i / 30)
+    assert out == pytest.approx(29 / 30, abs=0.05)
+
+
+# --- Engine on synthetic hands -----------------------------------------------------------------
+
+
+def hand(mouth: float = 0.0, spread: float = 0.0):
+    """World landmarks: 0.1 m palm; fingertips `spread` apart, thumb `mouth` below (palm units)."""
+    pts = [(0.0, 0.0, 0.0)] * 21
+    pts[MIDDLE_MCP] = (0.0, 0.0, -0.1)
+    for i, tip in enumerate((INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)):
+        pts[tip] = (i * spread * 0.1, 0.0, -0.2)
+    pts[THUMB_TIP] = (0.0, mouth * 0.1, -0.2)
+    return pts
+
+
+IMAGE = [(0.5, 0.5, 0.0)] * 21
+
+
+def run(engine, frames, start=0, step=33):
+    """Feed (world or None) frames 33 ms apart; return all events in order."""
+    events = []
+    for i, world in enumerate(frames):
+        out = engine.update(world, IMAGE if world else None, start + i * step)
+        events += out.events
+    return events, out
+
+
+def test_activates_after_fingers_held_together():
+    events, out = run(GestureEngine(), [hand()] * 6)
+    assert events == ["activate"]
+    assert out.active and out.cursor == pytest.approx((0.5, 0.5))
+
+
+def test_opening_and_closing_mouth_presses_and_releases():
+    e = GestureEngine()
+    run(e, [hand()] * 6)
+    events, _ = run(e, [hand(mouth=1.4)] * 3 + [hand(mouth=0.2)] * 3, start=1000)
+    assert events == ["press", "release"]
+
+
+def test_never_activates_with_mouth_open():
+    events, out = run(GestureEngine(), [hand(mouth=1.4)] * 20)
+    assert events == [] and not out.active and out.cursor is None
+
+
+def test_relaxing_fingers_releases_before_deactivating():
+    e = GestureEngine()
+    run(e, [hand()] * 6)
+    run(e, [hand(mouth=1.4)] * 2, start=1000)
+    events, out = run(e, [hand(mouth=1.4, spread=0.6)] * 15, start=2000)
+    assert events == ["release", "deactivate"]
+    assert not out.pressed and out.cursor is None
+
+
+def test_one_dropped_frame_does_not_end_a_drag():
+    e = GestureEngine()
+    run(e, [hand()] * 6)
+    events, out = run(e, [hand(mouth=1.4), None, hand(mouth=1.4)], start=1000)
+    assert events == ["press"] and out.pressed
+
+
+def test_losing_the_hand_releases_and_deactivates():
+    e = GestureEngine()
+    run(e, [hand()] * 6)
+    run(e, [hand(mouth=1.4)] * 2, start=1000)
+    events, out = run(e, [None] * 15, start=2000)
+    assert events == ["release", "deactivate"]
+
+
+# --- Engine on the recorded M1 takes -----------------------------------------------------------
+
+
+def replay(path):
+    e, timeline = GestureEngine(), []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        out = e.update(r["world"], r["image"], r["t_ms"])
+        timeline += [(r["t_ms"], r["phase"], ev) for ev in out.events]
+    return timeline
+
+
+@pytest.mark.parametrize("path", PUPPET_TAKES, ids=lambda p: p.stem)
+def test_puppet_take_activates_once_and_clicks_only_when_talking(path):
+    timeline = replay(path)
+    events = [ev for _, _, ev in timeline]
+    assert events[0] == "activate" and events.count("activate") == 1
+    assert "deactivate" not in events
+    presses = [(phase, t) for t, phase, ev in timeline if ev == "press"]
+    assert presses and all(phase in ("open", "talk") for phase, _ in presses)
+    # The first press comes from the OPEN prompt, not from noise during CLOSED.
+    assert presses[0][0] == "open"
+
+
+def test_relaxed_take_never_activates():
+    assert replay(FIXTURES / "relaxed-1m.jsonl") == []
