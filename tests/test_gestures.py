@@ -135,7 +135,7 @@ def replay(path):
     e, timeline = GestureEngine(), []
     for line in path.read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
-        out = e.update(r["world"], r["image"], r["t_ms"])
+        out = e.update(r["world"], r["image"], r["t_ms"], r.get("score", 1.0))
         timeline += [(r["t_ms"], r["phase"], ev) for ev in out.events]
     return timeline
 
@@ -154,3 +154,58 @@ def test_puppet_take_activates_once_and_clicks_only_when_talking(path):
 
 def test_relaxed_take_never_activates():
     assert replay(FIXTURES / "relaxed-1m.jsonl") == []
+
+
+# --- Tracking-quality gate ---------------------------------------------------------------------
+
+
+def run_scored(engine, frames, start=0, step=33):
+    """frames: (world, score); returns events and the last output."""
+    events = []
+    for i, (world, score) in enumerate(frames):
+        out = engine.update(world, IMAGE, start + i * step, score)
+        events += out.events
+    return events, out
+
+
+def fingertips_behind_wrist():
+    pts = hand()
+    for tip in (INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP):
+        pts[tip] = (pts[tip][0], pts[tip][1], 0.05)
+    pts[THUMB_TIP] = (0.0, 0.0, 0.05)
+    return pts
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [(hand(), 0.6), (fingertips_behind_wrist(), 1.0), (hand(mouth=3.0), 1.0)],
+    ids=["low confidence", "fingertips away from camera", "impossible mouth"],
+)
+def test_untrustworthy_frames_are_rejected_and_cannot_activate(bad):
+    events, out = run_scored(GestureEngine(), [bad] * 20)
+    assert events == [] and out.rejected and not out.active
+
+
+def test_glitch_during_a_drag_releases_and_switches_off():
+    e = GestureEngine()
+    run_scored(e, [(hand(), 1.0)] * 6)
+    run_scored(e, [(hand(mouth=1.4), 1.0)] * 2, start=1000)
+    events, out = run_scored(e, [(hand(mouth=3.0), 0.6)] * 15, start=2000)
+    assert events == ["release", "deactivate"] and not out.pressed
+
+
+def test_relaxing_switches_off_and_the_puppet_part_is_never_rejected():
+    """M3 retake: puppet (CLOSED/OPEN, hand lowered a little) then relaxed fingers (TALK)."""
+    e, rows = GestureEngine(), []
+    for line in (FIXTURES.parent / "m3" / "relax-low.jsonl").read_text("utf-8").splitlines():
+        r = json.loads(line)
+        out = e.update(r["world"], r["image"], r["t_ms"], r.get("score", 1.0))
+        rows.append((r["phase"], out))
+    puppet = [o for ph, o in rows if ph in ("closed", "open")]
+    talk = [o for ph, o in rows if ph == "talk"]
+    assert not any(o.rejected for o in puppet)
+    assert all(o.active for o in puppet[10:])  # on after the first few frames, never dropped
+    assert not talk[-1].active
+    # Relaxed fingers first read like a puppet (spread 0.13-0.16), so this can't reach 0;
+    # 0.28 brought it from 75% to 56%. Guard against regressions.
+    assert sum(o.active for o in talk) / len(talk) <= 0.6

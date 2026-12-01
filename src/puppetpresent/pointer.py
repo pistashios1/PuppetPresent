@@ -92,7 +92,10 @@ class Pointer:
     def __init__(self, mouse: MouseBackend, monitor: Rect, params: Params, dbl_ms: float):
         self.mouse, self.monitor, self.p = mouse, monitor, params
         self.stab = ClickStabilizer(
-            params.breakout * monitor.width, params.lookback_ms, params.history_ms, dbl_ms
+            params.breakout * monitor.width / (params.map_x[1] - params.map_x[0]),
+            params.lookback_ms,
+            params.history_ms,
+            dbl_ms,
         )
         self.paused = False
         self._last: tuple[int, int] | None = None

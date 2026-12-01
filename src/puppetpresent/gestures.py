@@ -94,7 +94,9 @@ class Params:
     # to 0.37 in single frames while talking; relaxed 0.21-0.65. Chosen by replaying the M1 takes
     # over a grid: no drop-outs in puppet takes, never active in the relaxed take.
     together_below: float = 0.24
-    apart_above: float = 0.32
+    # M3: lowered from 0.32. A relaxed hand hovers around 0.30 and stayed on; with 0.45 while
+    # pressed, 0.26-0.32 all keep every puppet take drop-out free (M3 grid, relax retake).
+    apart_above: float = 0.28
     # While the button is held the open mouth pushes spread up (M2 live test), so a drag needs a
     # higher bar to end; relaxed fingers still reach 0.46-0.65 (M1 relaxed take).
     apart_above_pressed: float = 0.45
@@ -103,18 +105,29 @@ class Params:
     # Mouth (thumb gap, in palm lengths): closed <= 0.34, open >= 1.28 in every M1 take.
     open_above: float = 0.9
     close_below: float = 0.5
-    # Cursor smoothing in normalized image units (0-1 across the frame).
-    min_cutoff: float = 1.0
+    # Cursor smoothing in normalized image units (0-1 across the frame). M3 live test: the small
+    # map box magnifies jitter ~1.7x vs M2, so smooth harder at rest (beta still frees motion).
+    min_cutoff: float = 0.5
     beta: float = 10.0
-    # M3 pointer: this part of the camera frame maps to the whole monitor (the hand can't
-    # comfortably reach the frame edges).
-    map_x: tuple[float, float] = (0.2, 0.8)
-    map_y: tuple[float, float] = (0.15, 0.75)
-    # Sticky click, see docs/m3-mouse-control.md. Breakout is a fraction of monitor width because
-    # click drift in screen px scales with it: 3% = 77 px at 2560, above every M1 click (<= 63).
-    breakout: float = 0.03
+    # M3 pointer: this part of the camera frame maps to the whole monitor. Small, so the hand
+    # never twists into angles that track badly; same width and height as a fraction of the
+    # 16:9 frame so x and y move at the same speed on a 16:9 screen; shifted right because a right
+    # hand sits right of centre in the mirrored view (left hands: pass --map-x 0.25,0.6 until M5
+    # calibration flips it).
+    map_x: tuple[float, float] = (0.40, 0.75)
+    map_y: tuple[float, float] = (0.22, 0.57)
+    # Sticky click, see docs/m3-mouse-control.md. Breakout is a fraction of the camera frame's
+    # width, because click drift is a hand movement: it scales with the map box and monitor the
+    # same way. 0.018 = 77 px on a 2560 px monitor with a 0.6-wide box; every M1 click <= 63 px.
+    breakout: float = 0.018
     lookback_ms: float = 100
     history_ms: float = 250
+    # Tracking-quality gate (M3): with the knuckles turned to the camera MediaPipe can output a
+    # wrong hand. Such frames count as "no hand". Every committed puppet frame passes (score
+    # >= 0.93 for 95%, fingertips <= -0.06 m vs wrist, mouth <= 1.57); glitch stretches fail.
+    min_score: float = 0.85
+    max_tip_depth: float = -0.02  # mean fingertip z minus wrist z, metres; negative = toward camera
+    max_mouth: float = 2.0  # no real puppet opens this wide (M1 max ~1.7)
 
 
 @dataclass
@@ -124,6 +137,7 @@ class Output:
     cursor: tuple[float, float] | None  # normalized image coords; None = frozen
     events: list[str] = field(default_factory=list)  # activate, deactivate, press, release
     mouth: float | None = None  # raw mouth value, so the pointer can see an opening start
+    rejected: bool = False  # a hand was found but failed the tracking-quality gate
 
 
 class GestureEngine:
@@ -138,10 +152,29 @@ class GestureEngine:
         self._fx = OneEuroFilter(self.p.min_cutoff, self.p.beta)
         self._fy = OneEuroFilter(self.p.min_cutoff, self.p.beta)
 
-    def update(self, world: list[Point] | None, image: list[Point] | None, t_ms: float) -> Output:
-        """One frame: world/image are MediaPipe's 21 landmarks, or None when no hand was found."""
+    def trustworthy(self, world: list[Point], score: float, m: dict[str, float]) -> bool:
+        tip_depth = sum(world[i][2] for i in (INDEX_TIP, MIDDLE_TIP, RING_TIP, PINKY_TIP)) / 4
+        return (
+            score >= self.p.min_score
+            and tip_depth - world[WRIST][2] <= self.p.max_tip_depth
+            and m["mouth"] <= self.p.max_mouth
+        )
+
+    def update(
+        self,
+        world: list[Point] | None,
+        image: list[Point] | None,
+        t_ms: float,
+        score: float = 1.0,
+    ) -> Output:
+        """One frame: world/image are MediaPipe's 21 landmarks, or None when no hand was found;
+        score is MediaPipe's handedness confidence for that hand."""
         events: list[str] = []
         m = pose_metrics(world) if world else None
+        rejected = m is not None and not self.trustworthy(world, score, m)
+        if rejected:
+            # Treat as no hand: the hand-lost rule then releases and switches off within apart_ms.
+            m, image = None, None
         # A frame without a hand keeps the mouth as it was: one dropped frame must not end a drag.
         mouth_open = (
             self.mouth.update(m["mouth"] > self.p.open_above, m["mouth"] < self.p.close_below, t_ms)
@@ -172,4 +205,4 @@ class GestureEngine:
             x = sum(image[i][0] for i in ANCHOR) / len(ANCHOR)
             y = sum(image[i][1] for i in ANCHOR) / len(ANCHOR)
             cursor = (self._fx(x, t_ms / 1000), self._fy(y, t_ms / 1000))
-        return Output(active, self.pressed, cursor, events, m["mouth"] if m else None)
+        return Output(active, self.pressed, cursor, events, m["mouth"] if m else None, rejected)

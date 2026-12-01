@@ -1,7 +1,7 @@
 """M1 go/no-go tool: webcam preview with the hand skeleton and puppet-pose readouts.
 
 Run:  python -m puppetpresent.preview          (q / Esc quits, r starts the next guided take)
-      python -m puppetpresent.preview --live   (drive the real mouse; Ctrl+Alt+P pauses)
+      python -m puppetpresent.preview --live   (drive the real mouse; Ctrl+Alt+Shift+P pauses)
       python -m puppetpresent.preview --check  (load the model, detect on a blank frame, exit)
 """
 
@@ -177,7 +177,15 @@ def live_pointer(params: Params, live: bool, hotkey: str):
         keys.stop()
 
 
-def run(camera: int, width: int, height: int, min_detection: float, live: bool, hotkey: str) -> int:
+def run(
+    camera: int,
+    width: int,
+    height: int,
+    min_detection: float,
+    live: bool,
+    hotkey: str,
+    params: Params,
+) -> int:
     # Default backend (MSMF on Windows): DirectShow capped the dev laptop's webcam at 10 fps
     # at 720p (YUY2 only), MSMF gives 30 fps. See docs/m1-go-no-go.md.
     cap = cv2.VideoCapture(camera)
@@ -190,7 +198,7 @@ def run(camera: int, width: int, height: int, min_detection: float, live: bool, 
     hits: deque[bool] = deque(maxlen=60)
     fps, last_t, last_ts = 0.0, time.perf_counter(), -1
     take_idx, take_start, recording = 0, 0.0, None
-    engine = GestureEngine()
+    engine = GestureEngine(params)
 
     with (
         make_landmarker(min_detection) as landmarker,
@@ -231,12 +239,14 @@ def run(camera: int, width: int, height: int, min_detection: float, live: bool, 
                 row["phase"] = phase[0]
 
             world_pts = image_pts = None
+            score = 1.0
             if found:
                 hand, world = result.hand_landmarks[0], result.hand_world_landmarks[0]
                 side = result.handedness[0][0]
                 # On our mirrored frames MediaPipe 1.x reports the opposite hand (M1: a right
                 # hand came back "Left" in every frame), so flip it to the person's real hand.
                 side_name = SWAP_HAND[side.category_name]
+                score = side.score
                 drawing_utils.draw_landmarks(
                     frame,
                     hand,
@@ -267,11 +277,20 @@ def run(camera: int, width: int, height: int, min_detection: float, live: bool, 
                 # Compact: a 14 s take at 30 fps must stay under pre-commit's 500 KB limit.
                 recording.write(json.dumps(row, separators=(",", ":")) + "\n")
 
-            out = engine.update(world_pts, image_pts, last_ts)
+            out = engine.update(world_pts, image_pts, last_ts, score)
             for event in out.events:
                 print(f"{last_ts} {event}", flush=True)
             if out.active:
                 cv2.rectangle(frame, (0, 0), (w - 1, h - 1), (80, 220, 80), 8)
+            # The part of the frame that covers the screen: no need to reach outside it.
+            box = engine.p.map_x, engine.p.map_y
+            cv2.rectangle(
+                frame,
+                (round(box[0][0] * w), round(box[1][0] * h)),
+                (round(box[0][1] * w), round(box[1][1] * h)),
+                (255, 200, 0),
+                2,
+            )
             if out.cursor:
                 dot = (round(out.cursor[0] * w), round(out.cursor[1] * h))
                 if out.pressed:
@@ -280,6 +299,8 @@ def run(camera: int, width: int, height: int, min_detection: float, live: bool, 
             lines.append(
                 ("ACTIVE" if out.active else "idle") + ("  PRESSED" if out.pressed else "")
             )
+            if out.rejected:
+                lines.append("TRACKING POOR - raise the hand / turn it side-on")
             if pointer:
                 state = pointer.update(out, last_ts)
                 lines.append(
@@ -315,6 +336,19 @@ def run(camera: int, width: int, height: int, min_detection: float, live: bool, 
     return 0
 
 
+def span(text: str) -> tuple[float, float]:
+    """'0.3,0.7' -> (0.3, 0.7), for argparse."""
+    try:
+        lo, hi = (float(v) for v in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"expected two numbers like 0.3,0.7, got {text!r}"
+        ) from None
+    if not 0 <= lo < hi <= 1:
+        raise argparse.ArgumentTypeError(f"need 0 <= start < end <= 1, got {text!r}")
+    return lo, hi
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
@@ -325,7 +359,19 @@ def main() -> int:
     )
     parser.add_argument("--check", action="store_true", help="self-test without a camera")
     parser.add_argument("--live", action="store_true", help="drive the real mouse (Windows)")
-    parser.add_argument("--hotkey", default="ctrl+alt+p", help="pause/resume hotkey with --live")
+    parser.add_argument(
+        "--hotkey", default="ctrl+alt+shift+p", help="pause/resume hotkey with --live"
+    )
+    defaults = Params()
+    parser.add_argument(
+        "--map-x",
+        type=span,
+        default=defaults.map_x,
+        help="part of the frame width that covers the screen, e.g. 0.3,0.7 (smaller = less reach)",
+    )
+    parser.add_argument(
+        "--map-y", type=span, default=defaults.map_y, help="same for height, e.g. 0.2,0.6"
+    )
     args = parser.parse_args()
     if args.check:
         return self_check()
@@ -334,7 +380,10 @@ def main() -> int:
             mouse.parse_hotkey(args.hotkey)  # fail fast on a typo, before the camera opens
         except ValueError as e:
             parser.error(str(e))
-    return run(args.camera, args.width, args.height, args.min_detection, args.live, args.hotkey)
+    params = Params(map_x=args.map_x, map_y=args.map_y)
+    return run(
+        args.camera, args.width, args.height, args.min_detection, args.live, args.hotkey, params
+    )
 
 
 if __name__ == "__main__":

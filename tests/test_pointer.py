@@ -10,28 +10,29 @@ from puppetpresent.pointer import ClickStabilizer, Pointer, map_to_screen
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TAKES = sorted(FIXTURES.glob("m1/*.jsonl")) + sorted(FIXTURES.glob("m3/*.jsonl"))
-PUPPET_TAKES = [p for p in TAKES if p.stem != "relaxed-1m"]
+PUPPET_TAKES = [p for p in TAKES if not p.stem.startswith("relax")]
 MON = Rect(0, 0, 2560, 1440)
 P = Params()
 
-# --- Mapping -----------------------------------------------------------------------------------
+# --- Mapping (a fixed box, so these test the maths, not the tuned defaults) ------------------
+BOX_X, BOX_Y = (0.2, 0.8), (0.15, 0.75)
 
 
 def test_map_box_corners_hit_monitor_corners():
-    assert map_to_screen((0.2, 0.15), MON, P.map_x, P.map_y) == (0, 0)
-    assert map_to_screen((0.8, 0.75), MON, P.map_x, P.map_y) == (2559, 1439)
-    cx, cy = map_to_screen((0.5, 0.45), MON, P.map_x, P.map_y)
+    assert map_to_screen((0.2, 0.15), MON, BOX_X, BOX_Y) == (0, 0)
+    assert map_to_screen((0.8, 0.75), MON, BOX_X, BOX_Y) == (2559, 1439)
+    cx, cy = map_to_screen((0.5, 0.45), MON, BOX_X, BOX_Y)
     assert abs(cx - 1279.5) <= 0.5 and abs(cy - 719.5) <= 0.5  # centre sits on a .5 boundary
 
 
 def test_map_clamps_outside_the_box():
-    assert map_to_screen((0.0, 1.0), MON, P.map_x, P.map_y) == (0, 1439)
+    assert map_to_screen((0.0, 1.0), MON, BOX_X, BOX_Y) == (0, 1439)
 
 
 def test_map_onto_a_monitor_at_negative_offset():
     left = Rect(-1920, -200, 1920, 1080)
-    assert map_to_screen((0.2, 0.15), left, P.map_x, P.map_y) == (-1920, -200)
-    assert map_to_screen((0.8, 0.75), left, P.map_x, P.map_y) == (-1, 879)
+    assert map_to_screen((0.2, 0.15), left, BOX_X, BOX_Y) == (-1920, -200)
+    assert map_to_screen((0.8, 0.75), left, BOX_X, BOX_Y) == (-1, 879)
 
 
 # --- Stabilizer (synthetic) --------------------------------------------------------------------
@@ -126,7 +127,7 @@ def replay(path):
     for line in path.read_text(encoding="utf-8").splitlines():
         r = json.loads(line)
         world, image = (r["world"], r["image"]) if r["hand"] else (None, None)
-        out = engine.update(world, image, r["t_ms"])
+        out = engine.update(world, image, r["t_ms"], r.get("score", 1.0))
         events += out.events
         n = len(m.calls)
         states.append(ptr.update(out, r["t_ms"]))
@@ -153,10 +154,13 @@ def test_take_clicks_balance_and_never_drop_out(path):
 def test_take_clicks_land_where_the_cursor_was_before_the_mouth_opened(path):
     _, _, states, clicks = replay(path)
     assert "drag" not in states  # no click was mistaken for a drag
+    # Screen px per camera px for the default map box (frame is 1280 px wide).
+    scale = MON.width / ((P.map_x[1] - P.map_x[0]) * 1280)
     for press, release, before in clicks:
         assert press == release  # the release lands on the pixel that was pressed
-        # ...which is where the cursor rested before the mouth opened (M3 data: max 9.4 px).
-        assert math.dist(press, before) <= 10
+        # ...which is where the cursor rested before the mouth opened: within 3 camera px
+        # (M3 data with the 0.6-wide box: max 9.4 screen px = 2.8 camera px).
+        assert math.dist(press, before) <= 3 * scale
 
 
 def test_relaxed_take_sends_nothing():
