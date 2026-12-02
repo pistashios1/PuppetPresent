@@ -1,4 +1,4 @@
-"""M1 go/no-go tool: webcam preview with the hand skeleton and puppet-pose readouts.
+"""PuppetPresent: webcam hand-puppet preview; with --live the puppet drives the mouse.
 
 Run:  python -m puppetpresent.preview          (q / Esc quits, r starts the next guided take)
       python -m puppetpresent.preview --live   (drive the real mouse; Ctrl+Alt+Shift+P pauses)
@@ -408,7 +408,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--gain",
         type=float,
         help="cursor speed: shrinks the box around its centre, e.g. 1.5 = 1.5x faster "
-        "(default 1, or 2 with --right)",
+        "(default 1, or 2 with --right/--left)",
     )
     hand = parser.add_mutually_exclusive_group()
     hand.add_argument(

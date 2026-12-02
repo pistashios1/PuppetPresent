@@ -12,7 +12,7 @@ The same program starts three ways, and every one accepts the arguments below. W
 | Installed command (`pip install -e .` or `pipx install git+https://github.com/pistashios1/PuppetPresent`) | `puppetpresent [args]` |
 | Release zip | `.\PuppetPresent.exe [args]` in the unzipped folder, or double-click `PuppetPresent - mouse control.cmd`, which runs `PuppetPresent.exe --live` plus any arguments you add |
 
-Reference written against `main` at commit eb308e6 (after M3). Run `--help` for the version you have.
+Reference written after M3, with the `--right`/`--left` presets. Run `--help` for the version you have.
 
 ## Arguments
 

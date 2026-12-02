@@ -61,7 +61,7 @@ Only `mouse.py` talks to Windows, so the engine and pointer are tested by replay
   * After a release it stays frozen for a double-click (Windows' double-click time), unless the hand moves away (1.2% of the frame).
   * Leaving a freeze glides to the hand over 120 ms instead of jumping.
 * **Safety.** The button is released on pause, on switching off, when tracking drops for good, and on exit, including after an error (not if the process is killed).
-* **Checks.** 111 tests, including recorded takes replayed through engine + pointer + a fake mouse. GitHub Actions runs lint, tests and an exe build on every pull request and push to main; a `v*` tag publishes a release zip.
+* **Checks.** 114 tests, including recorded takes replayed through engine + pointer + a fake mouse. GitHub Actions runs lint, tests and an exe build on every pull request and push to main; a `v*` tag publishes a release zip.
 
 ## Functionalities
 
@@ -75,7 +75,7 @@ Only `mouse.py` talks to Windows, so the engine and pointer are tested by replay
   * No usable hand: out of view, lying flat, or poorly tracked.
 
   Opening the mouth never switches it off.
-* **Cursor.** Follows the **wrist**, so moving the fingers barely moves the cursor.
+* **Cursor.** Tracking is based on the **wrist**, so moving the fingers barely moves the cursor.
 * **Click.** Opening the mouth presses the left button, closing it releases (see [M2 doc](m2-gesture-engine.md)). Two quick flaps double-click; open, move and close to drag.
 * **Console.** Each state change prints as `<time in ms> <event>`: `activate`, `deactivate`, `press`, `release`.
 * **Keys in the preview window:**
