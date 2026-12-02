@@ -23,7 +23,7 @@
 
 ## Phase review
 
-Current version: v0.0.2-rc1.
+Current version: v0.0.2-rc2.
 
 * OpenCV (`cv2`) reads the camera.
 * Google's MediaPipe finds the hand (`detect_for_video`).
