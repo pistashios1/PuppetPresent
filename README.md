@@ -27,7 +27,7 @@ puppetpresent --live
 - Make the puppet (four fingers together, thumb below) inside the blue box on the preview, mouth closed: a green border means it controls the mouse.
 - Open the mouth to press, close it to release; open, move and close to drag; two quick flaps to double-click.
 - **Stop:** drop your hand flat (e.g. back onto the real mouse), spread your fingers, or press **Ctrl+Alt+Shift+P** to pause/resume. Quit with **q** in the preview window.
-- Works best at about 1 m from a laptop webcam. Left-handed: add `--map-x 0.25,0.6`. Cursor too slow or too fast: `--gain 1.5` (bigger = less hand movement per screen).
+- Works best at about 1 m from a laptop webcam. Left-handed: add `--map-x 0.25,0.6`. Cursor too slow or too fast: `--gain 1.5` (bigger = less hand movement per screen). Hand resting low on an armrest: `--right`.
 - Windows won't let it control windows running as administrator unless PuppetPresent runs as administrator too.
 
 Without `--live` the preview only shows the tracking and never touches the mouse.

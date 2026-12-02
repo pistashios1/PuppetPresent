@@ -372,7 +372,12 @@ def scale_box(box: tuple[float, float], gain: float) -> tuple[float, float]:
     return lo, hi
 
 
-def main() -> int:
+# --right: right hand resting low (elbow on an armrest), owner's live-tested setup.
+RIGHT_PRESET = {"map_x": (0.5, 0.85), "map_y": (0.5, 0.85), "gain": 2.0}
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the command line; map_x/map_y come back with --right and --gain applied."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
     parser.add_argument("--width", type=int, default=1280)
@@ -389,30 +394,51 @@ def main() -> int:
     parser.add_argument(
         "--map-x",
         type=span,
-        default=defaults.map_x,
-        help="part of the frame width that covers the screen, e.g. 0.3,0.7 (smaller = less reach)",
+        help="part of the frame width that covers the screen, e.g. 0.3,0.7 "
+        f"(default {defaults.map_x[0]},{defaults.map_x[1]}; smaller = less reach)",
     )
     parser.add_argument(
-        "--map-y", type=span, default=defaults.map_y, help="same for height, e.g. 0.2,0.6"
+        "--map-y",
+        type=span,
+        help=f"same for height (default {defaults.map_y[0]},{defaults.map_y[1]})",
     )
     parser.add_argument(
         "--gain",
         type=float,
-        default=1.0,
-        help="cursor speed: shrinks the box around its centre, e.g. 1.5 = 1.5x faster",
+        help="cursor speed: shrinks the box around its centre, e.g. 1.5 = 1.5x faster "
+        "(default 1, or 2 with --right)",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--right",
+        action="store_true",
+        help="preset for a right hand resting low: --map-x 0.5,0.85 --map-y 0.5,0.85 --gain 2 "
+        "(not with --map-x/--map-y; --gain still applies)",
+    )
+    args = parser.parse_args(argv)
+    if args.right:
+        if args.map_x or args.map_y:
+            parser.error("--right sets the box itself; drop --map-x/--map-y or drop --right")
+        args.map_x, args.map_y = RIGHT_PRESET["map_x"], RIGHT_PRESET["map_y"]
+    args.map_x = args.map_x or defaults.map_x
+    args.map_y = args.map_y or defaults.map_y
+    if args.gain is None:
+        args.gain = RIGHT_PRESET["gain"] if args.right else 1.0
     try:
         args.map_x, args.map_y = scale_box(args.map_x, args.gain), scale_box(args.map_y, args.gain)
     except ValueError as e:
         parser.error(str(e))
-    if args.check:
-        return self_check()
-    if args.live:
+    if args.live and not args.check:
         try:
             mouse.parse_hotkey(args.hotkey)  # fail fast on a typo, before the camera opens
         except ValueError as e:
             parser.error(str(e))
+    return args
+
+
+def main() -> int:
+    args = parse_args()
+    if args.check:
+        return self_check()
     params = Params(map_x=args.map_x, map_y=args.map_y)
     return run(
         args.camera, args.width, args.height, args.min_detection, args.live, args.hotkey, params
