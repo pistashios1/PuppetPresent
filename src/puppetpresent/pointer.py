@@ -84,6 +84,7 @@ class ClickStabilizer:
         if self.state == "follow" and (opening or pressed):
             self.state, self.anchor, self._glide = "frozen", self._before(t), None
         elif self.state == "frozen":
+            assert self.anchor is not None  # set on entering the freeze
             far = math.dist(pos, self.anchor) > self.breakout_px
             if pressed:
                 if far:
@@ -109,9 +110,11 @@ class ClickStabilizer:
         elif self.state == "drag" and not pressed:
             self.state = "follow"
 
-        if self.state == "frozen":
-            return self.anchor
-        if was_frozen:  # the freeze just ended (follow or drag): glide from where it held
+        if self.state == "frozen" or was_frozen:
+            assert self.anchor is not None  # set on entering a freeze, kept through a drag
+            if self.state == "frozen":
+                return self.anchor
+            # The freeze just ended (follow or drag): glide from where it held.
             if self.glide_ms > 0:
                 self._glide = (t, self.anchor)
             if self.state == "follow":

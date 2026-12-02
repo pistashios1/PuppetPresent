@@ -1,4 +1,4 @@
-"""M1 go/no-go tool: webcam preview with the hand skeleton and puppet-pose readouts.
+"""PuppetPresent: webcam hand-puppet preview; with --live the puppet drives the mouse.
 
 Run:  python -m puppetpresent.preview          (q / Esc quits, r starts the next guided take)
       python -m puppetpresent.preview --live   (drive the real mouse; Ctrl+Alt+Shift+P pauses)
@@ -23,6 +23,7 @@ import mediapipe as mp
 import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 from mediapipe.tasks.python.vision import drawing_styles, drawing_utils
+from mediapipe.tasks.python.vision.hand_landmarker import HandLandmarker
 
 from puppetpresent import mouse
 from puppetpresent.gestures import MIDDLE_MCP, WRIST, GestureEngine, Params, pose_metrics
@@ -96,7 +97,7 @@ def ensure_model() -> bytes:
     return CACHED_MODEL.read_bytes()
 
 
-def make_landmarker(min_detection: float) -> vision.HandLandmarker:
+def make_landmarker(min_detection: float) -> HandLandmarker:
     return vision.HandLandmarker.create_from_options(
         vision.HandLandmarkerOptions(
             base_options=BaseOptions(model_asset_buffer=ensure_model()),
@@ -274,7 +275,7 @@ def run(
                 )
 
             # Frames without a hand are recorded too, so detection rate can be measured.
-            if phase and phase[0] != "get ready":
+            if recording and phase and phase[0] != "get ready":
                 # Compact: a 14 s take at 30 fps must stay under pre-commit's 500 KB limit.
                 recording.write(json.dumps(row, separators=(",", ":")) + "\n")
 
@@ -372,8 +373,15 @@ def scale_box(box: tuple[float, float], gain: float) -> tuple[float, float]:
     return lo, hi
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+# --right: right hand resting low (elbow on an armrest), owner's live-tested setup.
+RIGHT_PRESET = {"map_x": (0.5, 0.85), "map_y": (0.5, 0.85), "gain": 2.0}
+# --left: the same box mirrored left to right. Not live-tested yet.
+LEFT_PRESET = {**RIGHT_PRESET, "map_x": (0.15, 0.5)}
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the command line; map_x/map_y come back with --right and --gain applied."""
+    parser = argparse.ArgumentParser(description=(__doc__ or "PuppetPresent").splitlines()[0])
     parser.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)
@@ -389,30 +397,58 @@ def main() -> int:
     parser.add_argument(
         "--map-x",
         type=span,
-        default=defaults.map_x,
-        help="part of the frame width that covers the screen, e.g. 0.3,0.7 (smaller = less reach)",
+        help="part of the frame width that covers the screen, e.g. 0.3,0.7 "
+        f"(default {defaults.map_x[0]},{defaults.map_x[1]}; smaller = less reach)",
     )
     parser.add_argument(
-        "--map-y", type=span, default=defaults.map_y, help="same for height, e.g. 0.2,0.6"
+        "--map-y",
+        type=span,
+        help=f"same for height (default {defaults.map_y[0]},{defaults.map_y[1]})",
     )
     parser.add_argument(
         "--gain",
         type=float,
-        default=1.0,
-        help="cursor speed: shrinks the box around its centre, e.g. 1.5 = 1.5x faster",
+        help="cursor speed: shrinks the box around its centre, e.g. 1.5 = 1.5x faster "
+        "(default 1, or 2 with --right/--left)",
     )
-    args = parser.parse_args()
+    hand = parser.add_mutually_exclusive_group()
+    hand.add_argument(
+        "--right",
+        action="store_true",
+        help="preset for a right hand resting low: --map-x 0.5,0.85 --map-y 0.5,0.85 --gain 2 "
+        "(not with --map-x/--map-y; --gain still applies)",
+    )
+    hand.add_argument(
+        "--left",
+        action="store_true",
+        help="the --right preset mirrored for a left hand: --map-x 0.15,0.5 (untested)",
+    )
+    args = parser.parse_args(argv)
+    preset = RIGHT_PRESET if args.right else LEFT_PRESET if args.left else None
+    if preset:
+        if args.map_x or args.map_y:
+            parser.error("--right/--left set the box itself; drop --map-x/--map-y or the preset")
+        args.map_x, args.map_y = preset["map_x"], preset["map_y"]
+    args.map_x = args.map_x or defaults.map_x
+    args.map_y = args.map_y or defaults.map_y
+    if args.gain is None:
+        args.gain = preset["gain"] if preset else 1.0
     try:
         args.map_x, args.map_y = scale_box(args.map_x, args.gain), scale_box(args.map_y, args.gain)
     except ValueError as e:
         parser.error(str(e))
-    if args.check:
-        return self_check()
-    if args.live:
+    if args.live and not args.check:
         try:
             mouse.parse_hotkey(args.hotkey)  # fail fast on a typo, before the camera opens
         except ValueError as e:
             parser.error(str(e))
+    return args
+
+
+def main() -> int:
+    args = parse_args()
+    if args.check:
+        return self_check()
     params = Params(map_x=args.map_x, map_y=args.map_y)
     return run(
         args.camera, args.width, args.height, args.min_detection, args.live, args.hotkey, params

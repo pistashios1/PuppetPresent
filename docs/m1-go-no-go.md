@@ -23,7 +23,7 @@ Keys: **q / Esc** quit, **r** start the next guided take, **p** step back one ta
 ### What the readouts mean
 
 | Readout | Meaning |
-|---|---|
+| --- | --- |
 | `detected N%` | Share of the last 60 frames with a hand found |
 | `palm Npx` | Wrist → middle knuckle length on screen (shrinks with distance) |
 | `mouth` | Thumb tip to index/middle fingertips, in palm lengths (0 = closed) |
@@ -51,7 +51,7 @@ ranges in brackets are the 90th percentile for closed and the 10th percentile fo
 Captured at 10 fps (see finding 4); 30–31 frames per phase.
 
 | Take | Palm px | Detected | Mouth closed | Mouth open | Spread (closed) |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | 0deg-0.5m | 122 | 100% | 0.18 (≤ 0.19) | 1.35 (≥ 1.31) | 0.18 |
 | 0deg-1m | 82 | 100% | 0.24 (≤ 0.27) | 1.35 (≥ 1.28) | 0.19 |
 | 0deg-1.5m | 44 | 100% | 0.18 (≤ 0.23) | 1.43 (≥ 1.41) | 0.19 |
