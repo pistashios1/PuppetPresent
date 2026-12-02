@@ -21,8 +21,9 @@ Reference written against `main` at commit eb308e6 (after M3). Run `--help` for 
 | `--live` | off | Drives the real Windows mouse. Without it the window is preview only. |
 | `--map-x START,END` | `0.40,0.75` | Which part of the frame's width maps onto the screen's width. Fractions of the frame, 0 = left edge, 1 = right edge. |
 | `--map-y START,END` | `0.30,0.65` | Which part of the frame's height maps onto the screen's height. 0 = top, 1 = bottom. |
-| `--gain N` | `1.0` (`2` with `--right`) | Cursor speed. Shrinks (N > 1) or grows (N < 1) the box around its centre, so the same hand movement covers more or less screen. Must be above 0, and the grown box must still fit in the frame. |
+| `--gain N` | `1.0` (`2` with `--right`/`--left`) | Cursor speed. Shrinks (N > 1) or grows (N < 1) the box around its centre, so the same hand movement covers more or less screen. Must be above 0, and the grown box must still fit in the frame. |
 | `--right` | off | Preset for a right hand resting low (elbow on an armrest): `--map-x 0.5,0.85 --map-y 0.5,0.85 --gain 2`. Can't be combined with `--map-x`/`--map-y`; `--gain` still overrides its speed. |
+| `--left` | off | The `--right` preset mirrored for a left hand: `--map-x 0.15,0.5`, same `--map-y` and `--gain`. Not live-tested yet. Can't be combined with `--right`. |
 | `--hotkey KEYS` | `ctrl+alt+shift+p` | Pause/resume hotkey (only with `--live`). Modifiers `ctrl`, `alt`, `shift`, `win` joined by `+`, then one letter, digit or `f1`–`f12`. Checked before the camera opens. |
 | `--camera N` | `0` | Which webcam to open. Try `1` if the wrong camera starts or none opens. |
 | `--width N` | `1280` | Requested capture width in pixels. |
@@ -57,6 +58,7 @@ The maths for each axis: `screen = (hand − START) / (END − START)`, limited 
 | Slower, more precise | `--gain 0.8` | x 0.356–0.794, y 0.256–0.694 | 560 × 315 px |
 | Hand held lower | `--map-y 0.45,0.8` | x 0.40–0.75, y 0.45–0.80 | 448 × 252 px |
 | Right hand resting low | `--right` | x 0.588–0.763, y 0.588–0.763 | 224 × 126 px |
+| Left hand resting low (untested) | `--left` | x 0.238–0.413, y 0.588–0.763 | 224 × 126 px |
 
 The default box sits right of centre because a right hand held in front of you appears there in the mirrored view. `--gain` is applied after `--map-x` and `--map-y`, around their centre.
 

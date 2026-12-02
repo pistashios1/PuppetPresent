@@ -23,10 +23,15 @@ def test_right_preset_sets_the_box_and_gain_2():
     assert parse_args(["--right", "--gain", "1"]).map_x == pytest.approx((0.5, 0.85))
 
 
+def test_left_preset_mirrors_the_right_one():
+    assert parse_args(["--left"]).map_x == pytest.approx((0.2375, 0.4125))
+
+
+@pytest.mark.parametrize("preset", ["--right", "--left"])
 @pytest.mark.parametrize("flag", ["--map-x", "--map-y"])
-def test_right_preset_refuses_a_hand_set_box(flag):
+def test_presets_refuse_a_hand_set_box(preset, flag):
     with pytest.raises(SystemExit):
-        parse_args(["--right", flag, "0.4,0.7"])
+        parse_args([preset, flag, "0.4,0.7"])
 
 
 def test_defaults_unchanged_without_right():

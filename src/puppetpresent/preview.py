@@ -374,6 +374,8 @@ def scale_box(box: tuple[float, float], gain: float) -> tuple[float, float]:
 
 # --right: right hand resting low (elbow on an armrest), owner's live-tested setup.
 RIGHT_PRESET = {"map_x": (0.5, 0.85), "map_y": (0.5, 0.85), "gain": 2.0}
+# --left: the same box mirrored left to right. Not live-tested yet.
+LEFT_PRESET = {**RIGHT_PRESET, "map_x": (0.15, 0.5)}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -408,21 +410,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="cursor speed: shrinks the box around its centre, e.g. 1.5 = 1.5x faster "
         "(default 1, or 2 with --right)",
     )
-    parser.add_argument(
+    hand = parser.add_mutually_exclusive_group()
+    hand.add_argument(
         "--right",
         action="store_true",
         help="preset for a right hand resting low: --map-x 0.5,0.85 --map-y 0.5,0.85 --gain 2 "
         "(not with --map-x/--map-y; --gain still applies)",
     )
+    hand.add_argument(
+        "--left",
+        action="store_true",
+        help="the --right preset mirrored for a left hand: --map-x 0.15,0.5 (untested)",
+    )
     args = parser.parse_args(argv)
-    if args.right:
+    preset = RIGHT_PRESET if args.right else LEFT_PRESET if args.left else None
+    if preset:
         if args.map_x or args.map_y:
-            parser.error("--right sets the box itself; drop --map-x/--map-y or drop --right")
-        args.map_x, args.map_y = RIGHT_PRESET["map_x"], RIGHT_PRESET["map_y"]
+            parser.error("--right/--left set the box itself; drop --map-x/--map-y or the preset")
+        args.map_x, args.map_y = preset["map_x"], preset["map_y"]
     args.map_x = args.map_x or defaults.map_x
     args.map_y = args.map_y or defaults.map_y
     if args.gain is None:
-        args.gain = RIGHT_PRESET["gain"] if args.right else 1.0
+        args.gain = preset["gain"] if preset else 1.0
     try:
         args.map_x, args.map_y = scale_box(args.map_x, args.gain), scale_box(args.map_y, args.gain)
     except ValueError as e:
