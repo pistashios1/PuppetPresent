@@ -8,7 +8,7 @@ PuppetPresent is a Windows desktop app that tracks a bare hand held in a "talkin
     <img src="docs/images/puppet-pose.png" alt="The puppet pose from the front: four fingers together on top, thumb below as the jaw. Left, with MediaPipe's landmarks drawn on; right, the bare hand" width="400" />
 </p>
 
-> **Status:** early development (v0.0.2-rc1). M3 done: the puppet drives the real mouse at about 1 m (click, double-click, drag). Next is M4: slide flicks and scrolling.
+> **Status:** early development (v0.0.2-rc2). M3 done: the puppet drives the real mouse at about 1 m (click, double-click, drag). Next is M4: slide flicks and scrolling.
 
 ## Download (Windows, no Python needed)
 
