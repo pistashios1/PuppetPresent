@@ -65,7 +65,7 @@ class Latch:
             self._since = None
         elif self._since is None:
             self._since = t_ms
-        if want_flip and t_ms - self._since >= hold:
+        if want_flip and self._since is not None and t_ms - self._since >= hold:
             self.state, self._since = not self.state, None
         return self.state
 

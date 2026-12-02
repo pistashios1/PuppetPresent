@@ -23,6 +23,7 @@ import mediapipe as mp
 import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 from mediapipe.tasks.python.vision import drawing_styles, drawing_utils
+from mediapipe.tasks.python.vision.hand_landmarker import HandLandmarker
 
 from puppetpresent import mouse
 from puppetpresent.gestures import MIDDLE_MCP, WRIST, GestureEngine, Params, pose_metrics
@@ -96,7 +97,7 @@ def ensure_model() -> bytes:
     return CACHED_MODEL.read_bytes()
 
 
-def make_landmarker(min_detection: float) -> vision.HandLandmarker:
+def make_landmarker(min_detection: float) -> HandLandmarker:
     return vision.HandLandmarker.create_from_options(
         vision.HandLandmarkerOptions(
             base_options=BaseOptions(model_asset_buffer=ensure_model()),
@@ -274,7 +275,7 @@ def run(
                 )
 
             # Frames without a hand are recorded too, so detection rate can be measured.
-            if phase and phase[0] != "get ready":
+            if recording and phase and phase[0] != "get ready":
                 # Compact: a 14 s take at 30 fps must stay under pre-commit's 500 KB limit.
                 recording.write(json.dumps(row, separators=(",", ":")) + "\n")
 
@@ -380,7 +381,7 @@ LEFT_PRESET = {**RIGHT_PRESET, "map_x": (0.15, 0.5)}
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse the command line; map_x/map_y come back with --right and --gain applied."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "PuppetPresent").splitlines()[0])
     parser.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
     parser.add_argument("--width", type=int, default=1280)
     parser.add_argument("--height", type=int, default=720)

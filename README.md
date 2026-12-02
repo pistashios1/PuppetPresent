@@ -93,4 +93,4 @@ Build the exe locally (same script as CI): `./scripts/build-exe.ps1` → `dist\P
 
 ## License
 
-[MIT](LICENSE)
+This project is licensed under the [MIT License](LICENSE).
